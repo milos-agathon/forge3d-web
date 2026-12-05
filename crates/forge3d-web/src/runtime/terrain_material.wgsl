@@ -1112,10 +1112,10 @@ fn tm_shade(surface: TmSurface) -> TerrainSample {
     // #endif
 
     // Terrain land composition (P2-S4 structure).
-    let shadow_clamped = max(surface.shadow_factor, 0.30);
     // #if tm_sun_visibility_direct_only
-    let combined_shadow = shadow_clamped;
+    let combined_shadow = 1.0;
     // #else
+    let shadow_clamped = max(surface.shadow_factor, 0.30);
     let sun_vis = max(analysis_sample(surface.uv, 2u), 0.30);
     let combined_shadow = shadow_clamped * sun_vis;
     // #endif
@@ -1123,7 +1123,7 @@ fn tm_shade(surface: TmSurface) -> TerrainSample {
     ao_clamped = ao_clamped * max(occlusion, 0.65);
     let ao_shadow_factor = ao_clamped * combined_shadow;
     // #if tm_sun_visibility_direct_only
-    let direct_shadow_factor = ao_shadow_factor * analysis_shade(surface.uv, 2u);
+    let direct_shadow_factor = ao_shadow_factor * analysis_shade(surface.uv, 2u) * surface.shadow_factor;
     // #else
     let direct_shadow_factor = ao_shadow_factor;
     // #endif
@@ -1410,7 +1410,11 @@ fn tm_perspective_sample(input: VertexOutput) -> TerrainSample {
     surface.sun_intensity = light.intensity;
     // #endif
     surface.native_water_sun_intensity = light.native_water_intensity;
+    // #if tm_sun_visibility_direct_only
+    surface.shadow_factor = shadow_visibility;
+    // #else
     surface.shadow_factor = mix(1.0 - TM_SHADOW_IBL_FACTOR, 1.0, shadow_visibility);
+    // #endif
     surface.dpdx_world = dpdx_world;
     surface.dpdy_world = dpdy_world;
     surface.duv_dx = duv_dx;
