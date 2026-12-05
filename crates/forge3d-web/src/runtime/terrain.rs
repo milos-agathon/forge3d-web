@@ -1265,6 +1265,7 @@ impl TerrainPipelineCache {
                         pass.entry_point()
                     },
                     &pass.color_targets_for(features.capture_blend()),
+                    1,
                 )
             })
             .clone()
@@ -3325,21 +3326,6 @@ pub(super) fn height_streaming_not_enabled() -> WebError {
 /// details; the implementation lives next to the `virtualTexture` parser.
 fn vt_support_report_json(report: &forge3d_core::terrain_vt::VtSupportReport) -> serde_json::Value {
     crate::terrain_material_input::vt_support_report_json(report)
-}
-
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(super) fn create_terrain_render_pipeline(
-    device: &wgpu::Device,
-    surface_format: wgpu::TextureFormat,
-    pipeline_layout: &wgpu::PipelineLayout,
-    shader: &wgpu::ShaderModule,
-) -> wgpu::RenderPipeline {
-    let targets = [Some(wgpu::ColorTargetState {
-        format: surface_format,
-        blend: None,
-        write_mask: wgpu::ColorWrites::ALL,
-    })];
-    build_terrain_pipeline(device, pipeline_layout, shader, "fs_main", &targets, 1)
 }
 
 fn build_terrain_pipeline(
