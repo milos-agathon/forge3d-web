@@ -64,6 +64,7 @@ describe("terrain material defaults", () => {
     expect(defaults.detail.fadeEnd).toBe(200);
     expect(defaults.specularAa).toEqual({ quality: "native", sigmaScale: 1 });
     expect(defaults.debugView).toBe("none");
+    expect(defaults.sunVisibilityDirectOnly).toBe(false);
   });
 
   it("returns an independent snapshot on every call", () => {
@@ -81,10 +82,12 @@ describe("normalizeTerrainMaterial", () => {
     const material = normalizeTerrainMaterial({
       albedoMode: "mix",
       colormapStrength: 0.25,
+      sunVisibilityDirectOnly: true,
       pom: { enabled: true, scale: 0.05 },
       layers: { snow: { enabled: true, altitudeMin: 0.78 } },
     });
     expect(material.albedoMode).toBe("mix");
+    expect(material.sunVisibilityDirectOnly).toBe(true);
     expect(material.pom).toMatchObject({ enabled: true, scale: 0.05, minSteps: 12, maxSteps: 40 });
     expect(material.layers.snow).toMatchObject({ enabled: true, altitudeMin: 0.78, altitudeBlend: 500 });
     expect(material.layers.rock.enabled).toBe(false);
@@ -122,6 +125,7 @@ describe("normalizeTerrainMaterial", () => {
       [{ detail: { fadeStart: 100, fadeEnd: 50 } }, "material.detail.fadeEnd", "fade_end must be > fade_start"],
       [{ clamp: { heightRange: [1, 0] } }, "material.clamp.heightRange", "height_range: min must be < max"],
       [{ colormapStrength: Number.NaN }, "material.colormapStrength", "must be finite"],
+      [{ sunVisibilityDirectOnly: "true" }, "material.sunVisibilityDirectOnly", "must be a boolean"],
       [{ specularAa: { quality: "ultra" } }, "material.specularAa.quality", "must be one of off, native, medium, high"],
       [{ materialSet: [{ texture: { width: 2, height: 2, data: [1, 2] } }] }, "material.materialSet[0].texture", "data must be a Uint8Array"],
     ];

@@ -638,6 +638,7 @@ export function normalizeTerrainMaterial(
     },
     debugView: oneOf(input.debugView, "none", DEBUG_VIEWS, "debugView"),
     useDirectionalLightColor: bool(input.useDirectionalLightColor, false, "useDirectionalLightColor"),
+    sunVisibilityDirectOnly: bool(input.sunVisibilityDirectOnly, false, "sunVisibilityDirectOnly"),
     smoothPerspectiveShading: bool(input.smoothPerspectiveShading, false, "smoothPerspectiveShading"),
     useLambertianLighting: bool(input.useLambertianLighting, false, "useLambertianLighting"),
     useMultisampleCoverage: bool(input.useMultisampleCoverage, false, "useMultisampleCoverage"),

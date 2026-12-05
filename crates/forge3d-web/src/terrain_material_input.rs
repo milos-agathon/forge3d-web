@@ -29,6 +29,8 @@ pub struct TerrainMaterialOptions {
     pub virtual_texture: Option<TerrainVtSettings>,
     /// Apply directional radiance per channel to perspective land shading.
     pub use_directional_light_color: bool,
+    /// Apply DEM visibility only to the RGB direct sun term on perspective land.
+    pub sun_visibility_direct_only: bool,
     /// Smooth shading on the perspective terrain mesh.
     pub smooth_perspective_shading: bool,
     /// Shade perspective land as a Lambertian surface using Three.js's sky orientation.
@@ -287,6 +289,7 @@ struct SpecularAaJs {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct TerrainMaterialJs {
     use_directional_light_color: Option<bool>,
+    sun_visibility_direct_only: Option<bool>,
     smooth_perspective_shading: Option<bool>,
     use_lambertian_lighting: Option<bool>,
     use_multisample_coverage: Option<bool>,
@@ -758,6 +761,7 @@ pub fn read_terrain_material(
         masks,
         virtual_texture,
         use_directional_light_color: parsed.use_directional_light_color.unwrap_or(false),
+        sun_visibility_direct_only: parsed.sun_visibility_direct_only.unwrap_or(false),
         smooth_perspective_shading: parsed.smooth_perspective_shading.unwrap_or(false),
         use_lambertian_lighting: parsed.use_lambertian_lighting.unwrap_or(false),
         use_multisample_coverage: parsed.use_multisample_coverage.unwrap_or(false),

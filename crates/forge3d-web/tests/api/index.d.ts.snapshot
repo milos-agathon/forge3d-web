@@ -813,6 +813,8 @@ export interface TerrainSpecularAaInput {
 export interface TerrainMaterialInput {
   /** Use linear directional light color for direct perspective land lighting. Defaults to false. */
   useDirectionalLightColor?: boolean;
+  /** Apply DEM sun visibility only to direct perspective land lighting, using the directional light's RGB. Defaults to false. */
+  sunVisibilityDirectOnly?: boolean;
   /** Interpolate perspective terrain normals and suppress screen-space edge boosting. Defaults to false. */
   smoothPerspectiveShading?: boolean;
   /** Use Lambertian perspective land lighting and the Three.js sky orientation. Defaults to false. */
@@ -855,6 +857,7 @@ export interface TerrainMaterialLayerSnapshot {
 /** Fully resolved, validated terrain material. */
 export interface TerrainMaterialSnapshot {
   useDirectionalLightColor: boolean;
+  sunVisibilityDirectOnly: boolean;
   smoothPerspectiveShading: boolean;
   useLambertianLighting: boolean;
   useMultisampleCoverage: boolean;

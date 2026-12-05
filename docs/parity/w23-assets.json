@@ -6669,7 +6669,7 @@
         "inputs": [
           {
             "path": "crates/forge3d-web/types/index.d.ts",
-            "sha256": "e2bc5f45a66dd7c60392101dccc2904a9cfb727e33c7bc5c0a707c4f56277a36",
+            "sha256": "38ae49613098a4235a9011026a38a09d510fac0221cf0b6b1f0c6065b48150e1",
             "hashMode": "utf8-lf"
           },
           {
