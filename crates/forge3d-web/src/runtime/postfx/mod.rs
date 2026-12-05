@@ -63,6 +63,7 @@ pub(super) struct Resources {
     previous_jitter: [f32; 2],
     last_camera: Option<forge3d_core::camera::CameraInput>,
     last_time: f32,
+    terrain_coverage_alpha: bool,
 }
 fn invalid(s: impl Into<String>) -> WebError {
     WebError::new(
@@ -123,6 +124,7 @@ pub(super) fn set_config(
 ) -> Result<(), WebError> {
     let Some(config) = config else {
         runtime.postfx = None;
+        runtime.coverage.get_mut().take();
         runtime.memory.release(KEY);
         return Ok(());
     };
@@ -282,6 +284,7 @@ impl Resources {
             previous_jitter: [0.; 2],
             last_camera: None,
             last_time: 0.,
+            terrain_coverage_alpha: false,
         })
     }
 }

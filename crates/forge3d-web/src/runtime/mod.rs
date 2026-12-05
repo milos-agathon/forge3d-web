@@ -24,6 +24,7 @@ mod shader_variants;
 mod shadows;
 mod terrain;
 mod terrain_material;
+mod terrain_overlay_mips;
 mod terrain_profile;
 mod terrain_vt;
 mod terrain_w08;
@@ -71,6 +72,7 @@ pub struct Forge3DRuntime {
     postfx: Option<postfx::Resources>,
     vectors: Option<vector::Resources>,
     scatter: Option<scatter::ScatterResources>,
+    coverage: std::cell::RefCell<Option<frame::coverage::CoverageTargets>>,
     time_seconds: f32,
     probe_count: u32,
     reflection_probe_count: u32,
@@ -214,6 +216,7 @@ impl Forge3DRuntime {
         self.gpu_runtime = None;
         self.depth_attachment = None;
         self.terrain = None;
+        self.coverage.get_mut().take();
         self.terrain_pipeline_cache = None;
         self.scene = None;
         self.environment = None;
@@ -1107,6 +1110,7 @@ mod tests {
             scene: None,
             environment: None,
             scatter: None,
+            coverage: Default::default(),
             time_seconds: 0.0,
             probe_count: 0,
             reflection_probe_count: 0,

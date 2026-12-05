@@ -27,6 +27,14 @@ pub struct TerrainMaterialOptions {
     pub masks: [Option<TerrainMaskImage>; 4],
     /// `material.virtualTexture` (W08/E6): absent = VT off.
     pub virtual_texture: Option<TerrainVtSettings>,
+    /// Apply directional radiance per channel to perspective land shading.
+    pub use_directional_light_color: bool,
+    /// Smooth shading on the perspective terrain mesh.
+    pub smooth_perspective_shading: bool,
+    /// Shade perspective land as a Lambertian surface using Three.js's sky orientation.
+    pub use_lambertian_lighting: bool,
+    /// Smooth geometric coverage in tone-mapped perspective previews.
+    pub use_multisample_coverage: bool,
 }
 
 impl TerrainMaterialOptions {
@@ -278,6 +286,10 @@ struct SpecularAaJs {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct TerrainMaterialJs {
+    use_directional_light_color: Option<bool>,
+    smooth_perspective_shading: Option<bool>,
+    use_lambertian_lighting: Option<bool>,
+    use_multisample_coverage: Option<bool>,
     #[serde(skip_deserializing)]
     #[allow(dead_code)]
     water_mask: Option<()>,
@@ -745,6 +757,10 @@ pub fn read_terrain_material(
         detail_normal,
         masks,
         virtual_texture,
+        use_directional_light_color: parsed.use_directional_light_color.unwrap_or(false),
+        smooth_perspective_shading: parsed.smooth_perspective_shading.unwrap_or(false),
+        use_lambertian_lighting: parsed.use_lambertian_lighting.unwrap_or(false),
+        use_multisample_coverage: parsed.use_multisample_coverage.unwrap_or(false),
     }))
 }
 

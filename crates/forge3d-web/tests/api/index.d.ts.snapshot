@@ -301,6 +301,8 @@ export interface TerrainOverlaysInput {
   resolutionScale?: number;
   /** Explicit composite pixels, independent of DEM resolution; device and memory limits still apply. */
   outputSize?: [number, number];
+  /** Filter minified imagery per fragment using mipmaps. Defaults to false. Reveal keys use level zero. */
+  mipmaps?: boolean;
   layers?: TerrainOverlayLayerInput[];
 }
 
@@ -809,6 +811,14 @@ export interface TerrainSpecularAaInput {
  * all-default material reproduces the unmaterialed terrain image.
  */
 export interface TerrainMaterialInput {
+  /** Use linear directional light color for direct perspective land lighting. Defaults to false. */
+  useDirectionalLightColor?: boolean;
+  /** Interpolate perspective terrain normals and suppress screen-space edge boosting. Defaults to false. */
+  smoothPerspectiveShading?: boolean;
+  /** Use Lambertian perspective land lighting and the Three.js sky orientation. Defaults to false. */
+  useLambertianLighting?: boolean;
+  /** Smooth edges in transparent, tone-mapped perspective terrain previews. Defaults to false. */
+  useMultisampleCoverage?: boolean;
   /** Native terrain water coverage/shore-distance mask. */
   waterMask?: TerrainMaterialMask | null;
   albedoMode?: TerrainAlbedoMode;
@@ -844,6 +854,10 @@ export interface TerrainMaterialLayerSnapshot {
 
 /** Fully resolved, validated terrain material. */
 export interface TerrainMaterialSnapshot {
+  useDirectionalLightColor: boolean;
+  smoothPerspectiveShading: boolean;
+  useLambertianLighting: boolean;
+  useMultisampleCoverage: boolean;
   waterMask: TerrainMaterialMask | null;
   albedoMode: TerrainAlbedoMode;
   colormapStrength: number;
@@ -4293,6 +4307,7 @@ export interface NormalizedTerrainOverlays {
   globalOpacity: number;
   resolutionScale: number;
   outputSize?: [number, number];
+  mipmaps?: boolean;
   layers: NormalizedTerrainOverlayLayer[];
 }
 

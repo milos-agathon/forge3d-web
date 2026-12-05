@@ -1,6 +1,6 @@
 use super::super::offline::gpu::copy_texture;
 use super::*;
-use forge3d_core::{offline::jitter::JitterSequence, readback::ReadbackFormat};
+use forge3d_core::{offline::jitter::JitterSequence, postfx::EffectKind, readback::ReadbackFormat};
 use wgpu::BindingResource as B;
 
 /// Display frames advance history; screenshots reuse the latest unchanged frame.
@@ -72,7 +72,13 @@ pub(crate) fn encode(
             let previous = fx.temporal.previous.unwrap_or(runtime.camera);
             let capture = fx.capture.as_ref().unwrap();
             capture.update(runtime, &context, &previous, fx.jitter)?;
-            capture.encode(runtime, encoder);
+            // These passes preserve coverage. Spatial effects use the single-sample G-buffer.
+            let terrain_coverage = fx
+                .config
+                .effects
+                .iter()
+                .all(|effect| !effect.enabled || effect.kind == EffectKind::Tonemap);
+            fx.terrain_coverage_alpha = capture.encode(runtime, encoder, terrain_coverage);
             build_hzb(&fx, &context, encoder);
             for stage in &fx.stages {
                 let input = stage
@@ -101,7 +107,12 @@ pub(crate) fn encode(
                 );
                 let params = Params {
                     size: [fx.width, fx.height, stage.plan.lane, fx.temporal.frames],
-                    control: [u32::from(fx.temporal.frames > 0), screen, 0, 0],
+                    control: [
+                        u32::from(fx.temporal.frames > 0),
+                        screen,
+                        u32::from(fx.terrain_coverage_alpha),
+                        0,
+                    ],
                     parameters,
                     inverse_vp: vp.inverse().to_cols_array_2d(),
                     view_projection: vp.to_cols_array_2d(),
@@ -246,7 +257,12 @@ fn present(
     context.queue.write_buffer(
         &fx.output_params,
         0,
-        bytemuck::bytes_of(&[mode, debug.hzb_mip, u32::from(srgb), 0]),
+        bytemuck::bytes_of(&[
+            mode,
+            debug.hzb_mip,
+            u32::from(srgb),
+            u32::from(fx.terrain_coverage_alpha),
+        ]),
     );
     let effect = debug
         .effect_id

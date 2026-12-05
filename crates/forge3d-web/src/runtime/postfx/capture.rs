@@ -122,8 +122,13 @@ impl CaptureFrame {
         }
         Ok(())
     }
-    pub fn encode(&self, runtime: &Forge3DRuntime, encoder: &mut wgpu::CommandEncoder) {
-        self.encode_view(runtime, encoder, true, None);
+    pub fn encode(
+        &self,
+        runtime: &Forge3DRuntime,
+        encoder: &mut wgpu::CommandEncoder,
+        terrain_coverage: bool,
+    ) -> bool {
+        self.encode_view(runtime, encoder, true, None, terrain_coverage)
     }
 
     pub fn encode_reference(
@@ -132,7 +137,7 @@ impl CaptureFrame {
         encoder: &mut wgpu::CommandEncoder,
         view_projection: [[f32; 4]; 4],
     ) {
-        self.encode_view(runtime, encoder, false, Some(view_projection));
+        self.encode_view(runtime, encoder, false, Some(view_projection), false);
     }
 
     fn encode_view(
@@ -141,7 +146,8 @@ impl CaptureFrame {
         encoder: &mut wgpu::CommandEncoder,
         realtime: bool,
         vector_view_projection: Option<[[f32; 4]; 4]>,
-    ) {
+        terrain_coverage: bool,
+    ) -> bool {
         super::super::frame::encode_capture_view(
             runtime,
             &CaptureView {
@@ -154,11 +160,12 @@ impl CaptureFrame {
                 surface: self.surface,
                 overlay: false,
                 realtime,
+                terrain_coverage,
                 depth_reference: !realtime,
                 vector_view_projection,
             },
             encoder,
             self.surface,
-        );
+        )
     }
 }

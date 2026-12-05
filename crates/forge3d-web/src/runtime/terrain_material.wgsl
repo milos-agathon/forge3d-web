@@ -262,6 +262,39 @@ fn tm_screen_height_normal(uv: vec2<f32>, lod: f32) -> vec3<f32> {
     return normalize(vec3<f32>(-dx / texel_uv.x, vertical_scale, -dy / texel_uv.y));
 }
 
+// #if tm_lambertian_lighting
+// Sum the unnormalized normals of the indexed faces incident on this vertex.
+// Boundary vertices only include faces present in the grid.
+fn tm_grid_vertex_normal(uv: vec2<f32>) -> vec3<f32> {
+    // #if terrain_streaming
+    let last = vec2<i32>(terrain_height_dims()) - 1;
+    // #else
+    let last = vec2<i32>(textureDimensions(heightmap)) - 1;
+    // #endif
+    let center = vec2<i32>(round(uv * vec2<f32>(last)));
+    let height = tm_height_geom(height_at(center, last));
+    let ring = array(vec2i(-1, 0), vec2i(-1, 1), vec2i(0, 1),
+                     vec2i(1, 0), vec2i(1, -1), vec2i(0, -1));
+    var total = vec3f(0.0);
+    var first = vec3f(0.0);
+    var previous = vec3f(0.0);
+    for (var i = 0u; i < 6u; i++) {
+        let offset = ring[i];
+        let neighbor = center + offset;
+        var edge = vec3f(0.0);
+        if all(neighbor >= vec2i(0)) && all(neighbor <= last) {
+            let rise = tm_height_geom(height_at(neighbor, last)) - height;
+            edge = vec3f(f32(offset.x) * params.spacing.x, rise * params.exaggeration,
+                         f32(offset.y) * params.spacing.y);
+        }
+        total += cross(previous, edge);
+        if i == 0u { first = edge; }
+        previous = edge;
+    }
+    return normalize(total + cross(previous, first));
+}
+// #endif
+
 /// True Y-up heightfield normal on the physical grid (perspective mode).
 fn tm_perspective_normal(uv: vec2<f32>) -> vec3<f32> {
     // #if terrain_streaming
@@ -786,7 +819,11 @@ fn tm_evaluate_subsurface(
 struct TmLight {
     // Travel direction in the shared Y-up frame.
     travel: vec3<f32>,
+    // #if tm_directional_light_color
+    radiance: vec3<f32>,
+    // #else
     intensity: f32,
+    // #endif
     native_water_intensity: f32,
 };
 
@@ -811,7 +848,11 @@ fn tm_primary_light() -> TmLight {
             }
         }
     }
+    // #if tm_directional_light_color
+    return TmLight(light_travel, light_color, light_color.b);
+    // #else
     return TmLight(light_travel, length(light_color), light_color.b);
+    // #endif
 }
 
 struct TmIblSplit {
@@ -910,7 +951,11 @@ struct TmSurface {
     view_dir: vec3<f32>,
     view_distance: f32,
     light_dir: vec3<f32>,
+    // #if tm_directional_light_color
+    sun_radiance: vec3<f32>,
+    // #else
     sun_intensity: f32,
+    // #endif
     native_water_sun_intensity: f32,
     shadow_factor: f32,
     dpdx_world: vec3<f32>,
@@ -1075,12 +1120,46 @@ fn tm_shade(surface: TmSurface) -> TerrainSample {
     let ao_shadow_factor = ao_clamped * combined_shadow;
 
     let n_dot_l = max(dot(surface.shading_normal, surface.light_dir), 0.0);
+    // #if probes
+    let local = local_probe_lighting(surface.world_pos, surface.shading_normal, surface.view_dir, specular_roughness);
+    // #endif
+    // #if tm_lambertian_lighting
+    // Three.js's equirectangular DataTexture maps row zero to the opposite pole.
+    let diffuse_direction = forge3d_ibl_rotate_y(
+        surface.shading_normal * vec3<f32>(1.0, -1.0, 1.0), forge3d_ibl.rotation_radians,
+    );
+    // The roughness-one prefilter gives a normalized cosine-weighted hemisphere.
+    let diffuse_mip = f32(max(forge3d_ibl.specular_mip_count, 1u) - 1u);
+    let sky = textureSampleLevel(forge3d_ibl_specular, forge3d_ibl_sampler, diffuse_direction, diffuse_mip).rgb;
+    // #if probes
+    let diffuse_ibl = mix(sky, local.irradiance, local.weight) * forge3d_ibl.intensity;
+    // #else
+    let diffuse_ibl = sky * forge3d_ibl.intensity;
+    // #endif
+    let ibl_diffuse_factor = length(diffuse_ibl);
+    // #if tm_directional_light_color
+    let sun_radiance = surface.sun_radiance;
+    // #else
+    let sun_radiance = vec3<f32>(surface.sun_intensity);
+    // #endif
+    let lambert_sun = (1.0 / FORGE3D_PI) * n_dot_l * sun_radiance * ao_shadow_factor;
+    let shaded_land = albedo * (1.0 - metallic) * (lambert_sun + diffuse_ibl);
+    // #else
     let ambient_interp = mix(0.32, 0.10, n_dot_l);
+    // #if tm_directional_light_color
+    let base_diffuse = ambient_interp;
+    // #else
     let sun_contrib = (0.36 - 0.10) * n_dot_l * surface.sun_intensity;
     let base_diffuse = ambient_interp + sun_contrib;
+    // #endif
     let slope_steepness = 1.0 - abs(surface.shading_normal.y);
+    // #if tm_smooth_perspective
+    // The coarse derivative changes in 2x2 blocks and puts a grid in the diffuse term.
+    let edge_signal = slope_steepness * 0.3;
+    // #else
     let normal_gradient = length(surface.dndx) + length(surface.dndy);
     let edge_signal = slope_steepness * 0.3 + normal_gradient * 15.0;
+    // #endif
     let edge_bright = clamp(edge_signal * (n_dot_l + 0.3), 0.0, 0.25);
     let edge_dark = clamp(edge_signal * (1.0 - n_dot_l) * 0.5, 0.0, 0.15);
     let diffuse_raw = base_diffuse + edge_bright - edge_dark;
@@ -1099,12 +1178,22 @@ fn tm_shade(surface: TmSurface) -> TerrainSample {
         f0,
     );
     // #if probes
-    let local = local_probe_lighting(surface.world_pos, surface.shading_normal, surface.view_dir, specular_roughness);
     ibl_split.diffuse = mix(ibl_split.diffuse, albedo * local.irradiance * (1.0 - metallic), local.weight);
     ibl_split.specular = mix(ibl_split.specular, local.reflection * f0, local.reflection_weight);
     // #endif
     let ibl_diffuse_factor = length(ibl_split.diffuse) * forge3d_ibl.intensity;
     let ibl_term = ibl_diffuse_factor * TM_AMBIENT_FLOOR * 0.35;
+    let lighting_factor = diffuse_lit + ibl_term;
+    // #if tm_directional_light_color
+    let direct_light = (0.36 - 0.10) * n_dot_l * surface.sun_radiance * ao_shadow_factor;
+    let lit_albedo = albedo * (vec3<f32>(lighting_factor) + direct_light);
+    // #else
+    let lit_albedo = albedo * lighting_factor;
+    // #endif
+    let spec_contrib = ibl_split.specular * forge3d_ibl.intensity * 0.12;
+    let spec_capped = min(spec_contrib, albedo * 0.20);
+    let shaded_land = lit_albedo + spec_capped;
+    // #endif
     var terrain_sss = vec3<f32>(0.0);
     // #if tm_layers
     terrain_sss = tm_evaluate_subsurface(
@@ -1117,11 +1206,7 @@ fn tm_shade(surface: TmSurface) -> TerrainSample {
         ibl_diffuse_factor,
     );
     // #endif
-    let lighting_factor = diffuse_lit + ibl_term;
-    let lit_albedo = albedo * lighting_factor;
-    let spec_contrib = ibl_split.specular * forge3d_ibl.intensity * 0.12;
-    let spec_capped = min(spec_contrib, albedo * 0.20);
-    var shaded = lit_albedo + spec_capped + terrain_sss;
+    var shaded = shaded_land + terrain_sss;
     shaded = shaded * max(forge3d_lighting.exposure, 0.0);
 // #if tm_aerial
     if(params.render_mode==1u&&terrain_environment.p[18].x>0.5){shaded=tm_aerial(shaded,surface);}
@@ -1222,7 +1307,11 @@ fn tm_screen_sample(input: VertexOutput) -> TerrainSample {
     surface.view_dir = view_dir;
     surface.view_distance = view_distance;
     surface.light_dir = light_dir;
+    // #if tm_directional_light_color
+    surface.sun_radiance = vec3<f32>(length(light.radiance));
+    // #else
     surface.sun_intensity = light.intensity;
+    // #endif
     surface.native_water_sun_intensity = light.native_water_intensity;
     surface.shadow_factor = mix(1.0 - TM_SHADOW_IBL_FACTOR, 1.0, shadow_visibility);
     surface.dpdx_world = dpdx_world;
@@ -1246,7 +1335,11 @@ fn tm_perspective_sample(input: VertexOutput) -> TerrainSample {
     let height_lod = tm_height_lod(duv_dx, duv_dy);
 
     let up = vec3<f32>(0.0, 1.0, 0.0);
+    // #if tm_smooth_perspective
+    let geometric_normal = normalize(input.mesh_normal);
+    // #else
     let geometric_normal = tm_perspective_normal(uv);
+    // #endif
     let lod_fade = 1.0 - smoothstep(1.0, 4.0, height_lod);
     let normal_strength = clamp(terrain_material.triplanar.z, 0.25, 4.0);
     let amplified = normalize(up + (geometric_normal - up) * normal_strength);
@@ -1302,7 +1395,11 @@ fn tm_perspective_sample(input: VertexOutput) -> TerrainSample {
     surface.view_dir = view_dir;
     surface.view_distance = view_distance;
     surface.light_dir = light_dir;
+    // #if tm_directional_light_color
+    surface.sun_radiance = light.radiance;
+    // #else
     surface.sun_intensity = light.intensity;
+    // #endif
     surface.native_water_sun_intensity = light.native_water_intensity;
     surface.shadow_factor = mix(1.0 - TM_SHADOW_IBL_FACTOR, 1.0, shadow_visibility);
     surface.dpdx_world = dpdx_world;

@@ -108,7 +108,14 @@ fn lut_sample(rgb:vec3<f32>)->vec3<f32>{
     }}}return sum;
 }
 fn tonemap(p:vec2<i32>)->vec4<f32>{
-    let input=textureLoad(color_tex,p,0);var rgb=max(input.rgb*exp2(params.a.x),vec3<f32>(0.));let white=params.a.y;
+    let input=textureLoad(color_tex,p,0);
+    var radiance=input.rgb;
+    var coverage=1.0;
+    if params.control.z==1u && input.a>0.0 && input.a<1.0 {
+        coverage=input.a;
+        radiance/=coverage;
+    }
+    var rgb=max(radiance*exp2(params.a.x),vec3<f32>(0.));let white=params.a.y;
     switch u32(params.b.y) {
         case 1u:{rgb=rgb/(1.+rgb);}
         case 2u:{rgb=rgb*(1.+rgb/(white*white))/(1.+rgb);}
@@ -128,7 +135,7 @@ fn tonemap(p:vec2<i32>)->vec4<f32>{
     // A nonzero gamma replaces the final sRGB transfer; decode here so the
     // sole output stage still handles the surface's transfer exactly once.
     if params.a.z>0.{rgb=srgb_decode(pow(rgb,vec3<f32>(1./params.a.z)));}
-    return vec4<f32>(rgb,input.a);
+    return vec4<f32>(rgb*coverage,input.a);
 }
 fn display_sample(uv:vec2<f32>)->vec3<f32>{
     let point=uv*vec2<f32>(params.size.xy)-.5;let base=vec2<i32>(floor(point));let t=fract(point);

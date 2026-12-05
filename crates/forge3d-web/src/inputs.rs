@@ -469,6 +469,8 @@ pub struct TerrainOverlaysJsOptions {
     #[serde(default)]
     pub output_size: Option<[u32; 2]>,
     #[serde(default)]
+    pub mipmaps: Option<bool>,
+    #[serde(default)]
     pub layers: Option<Vec<OverlayLayerJs>>,
 }
 
@@ -594,6 +596,7 @@ pub(crate) fn read_terrain_overlays(
         layers,
         resolution_scale: parsed.resolution_scale.unwrap_or(1.0),
         output_size: parsed.output_size,
+        mipmaps: parsed.mipmaps.unwrap_or(false),
     };
     settings.validate().map_err(crate::error::map_core_error)?;
     Ok(Some(settings))

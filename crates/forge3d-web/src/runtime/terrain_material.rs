@@ -31,8 +31,7 @@ pub(super) struct TerrainMaterialReport {
     pub diagnostics: Vec<TerrainMaterialDiagnostic>,
 }
 
-/// Optional material shader regions a terrain can reach (each mirrors the
-/// uniform condition that already skips the region at runtime).
+/// Optional shader regions selected by the terrain material.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct TerrainMaterialRegions {
     pub pom: bool,
@@ -41,6 +40,9 @@ pub(crate) struct TerrainMaterialRegions {
     pub debug: bool,
     pub albedo: bool,
     pub water: bool,
+    pub directional_light_color: bool,
+    pub smooth_perspective_shading: bool,
+    pub lambertian_lighting: bool,
 }
 
 impl TerrainMaterialRegions {
@@ -56,6 +58,9 @@ impl TerrainMaterialRegions {
             layers: s.layers.snow_enabled || s.layers.rock_enabled || s.layers.wetness_enabled,
             debug,
             water: material.masks[3].is_some(),
+            directional_light_color: material.use_directional_light_color,
+            smooth_perspective_shading: material.smooth_perspective_shading,
+            lambertian_lighting: material.use_lambertian_lighting,
             albedo: s.albedo_mode != forge3d_core::terrain_material::AlbedoMode::Colormap
                 || s.debug_view
                     == forge3d_core::terrain_material::TerrainMaterialDebugView::MaterialAlbedo,
@@ -69,6 +74,7 @@ pub(super) struct TerrainMaterialResources {
     /// Whether the terrain shader runs the material region: always in screen
     /// mode (the native path, with the default material when none is set).
     pub shader_enabled: bool,
+    pub multisample_coverage: bool,
     pub uniform_buffer: wgpu::Buffer,
     pub albedo_view: wgpu::TextureView,
     pub albedo_sampler: wgpu::Sampler,
@@ -107,6 +113,10 @@ pub(super) fn plan_material(
             detail_normal: None,
             masks: [None, None, None, None],
             virtual_texture: None,
+            use_directional_light_color: false,
+            smooth_perspective_shading: false,
+            use_lambertian_lighting: false,
+            use_multisample_coverage: false,
         };
         let mut plan = plan_material(Some(&default), false, domain, max_dimension, texture_budget);
         plan.report.enabled = false;
@@ -363,6 +373,8 @@ impl TerrainMaterialResources {
         Self {
             regions: TerrainMaterialRegions::for_material(material, plan.report.detail_normal_map),
             shader_enabled: plan.report.enabled || screen,
+            multisample_coverage: !screen
+                && material.is_some_and(|options| options.use_multisample_coverage),
             uniform_buffer,
             albedo_view: array_view(&albedo),
             albedo_sampler,
@@ -549,6 +561,10 @@ mod tests {
             detail_normal: None,
             masks: [None, None, None, None],
             virtual_texture: None,
+            use_directional_light_color: false,
+            smooth_perspective_shading: false,
+            use_lambertian_lighting: false,
+            use_multisample_coverage: false,
         };
         assert_eq!(
             TerrainMaterialRegions::for_material(None, false),
@@ -606,6 +622,10 @@ mod tests {
             detail_normal: None,
             masks: [None, None, None, None],
             virtual_texture: None,
+            use_directional_light_color: false,
+            smooth_perspective_shading: false,
+            use_lambertian_lighting: false,
+            use_multisample_coverage: false,
         };
         let plan = plan_material(Some(&options), false, [10.0, 20.0], 8192, u64::MAX);
         assert!(plan.report.enabled);
