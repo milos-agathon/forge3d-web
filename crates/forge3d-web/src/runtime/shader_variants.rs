@@ -59,6 +59,7 @@ const TM_DIRECTIONAL_LIGHT_COLOR: u64 = 1 << 52;
 const TM_SMOOTH_PERSPECTIVE: u64 = 1 << 53;
 const TM_LAMBERTIAN_LIGHTING: u64 = 1 << 54;
 const TERRAIN_OVERLAY_MIPMAPS: u64 = 1 << 55;
+const TM_SUN_VISIBILITY_DIRECT_ONLY: u64 = 1 << 56;
 const TM_ALL: u64 = TM_WATER
     | TM_POM
     | TM_DETAIL
@@ -67,7 +68,8 @@ const TM_ALL: u64 = TM_WATER
     | TM_ALBEDO
     | TM_DIRECTIONAL_LIGHT_COLOR
     | TM_SMOOTH_PERSPECTIVE
-    | TM_LAMBERTIAN_LIGHTING;
+    | TM_LAMBERTIAN_LIGHTING
+    | TM_SUN_VISIBILITY_DIRECT_ONLY;
 /// W08 clipmap geometry branch (geometry uniform + clipmap vs_main).
 const TERRAIN_CLIPMAP: u64 = 1 << 41;
 /// W08 streamed heightfield (atlas + page-table height helpers).
@@ -213,6 +215,7 @@ impl ShaderFeatures {
         self,
         regions: super::terrain_material::TerrainMaterialRegions,
     ) -> Self {
+        let perspective = self.0 & TERRAIN_PERSPECTIVE != 0;
         Self(self.0 & !TM_ALL)
             .with(TM_POM, regions.pom)
             .with(TM_DETAIL, regions.detail)
@@ -222,15 +225,19 @@ impl ShaderFeatures {
             .with(TM_WATER, regions.water)
             .with(
                 TM_DIRECTIONAL_LIGHT_COLOR,
-                regions.directional_light_color && self.0 & TERRAIN_PERSPECTIVE != 0,
+                perspective && (regions.directional_light_color || regions.sun_visibility_direct_only),
             )
             .with(
                 TM_SMOOTH_PERSPECTIVE,
-                regions.smooth_perspective_shading && self.0 & TERRAIN_PERSPECTIVE != 0,
+                perspective && regions.smooth_perspective_shading,
             )
             .with(
                 TM_LAMBERTIAN_LIGHTING,
-                regions.lambertian_lighting && self.0 & TERRAIN_PERSPECTIVE != 0,
+                perspective && regions.lambertian_lighting,
+            )
+            .with(
+                TM_SUN_VISIBILITY_DIRECT_ONLY,
+                perspective && regions.sun_visibility_direct_only,
             )
     }
 
@@ -287,6 +294,7 @@ impl ShaderFeatures {
             "tm_directional_light_color" => TM_DIRECTIONAL_LIGHT_COLOR,
             "tm_smooth_perspective" => TM_SMOOTH_PERSPECTIVE,
             "tm_lambertian_lighting" => TM_LAMBERTIAN_LIGHTING,
+            "tm_sun_visibility_direct_only" => TM_SUN_VISIBILITY_DIRECT_ONLY,
             "tm_aerial" => TM_AERIAL,
             "tm_environment" => TM_AERIAL | MASKED_REFLECTION,
             "masked_reflection" => MASKED_REFLECTION,
