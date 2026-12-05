@@ -65,15 +65,30 @@ fn terrain_overlay_reveal(i: u32, s: vec4<f32>) -> vec4<f32> {
 }
 
 /// E5: apply the planned overlay stack over the material/color-ramp albedo
-/// before lighting. `textureSampleLevel` is uniformity-safe.
+/// before lighting. Explicit gradients support sampling inside the layer loop.
 fn terrain_apply_overlays(albedo: vec3<f32>, uv: vec2<f32>) -> vec3<f32> {
     var result = albedo;
     let count = u32(terrain_overlay.control.x + 0.5);
+    // #if terrain_overlay_mipmaps
+    let uv_dx = dpdxFine(uv);
+    let uv_dy = dpdyFine(uv);
+    // #endif
     for (var i = 0u; i < count; i = i + 1u) {
         let extent = terrain_overlay.extents[i];
         if (any(uv < extent.xy) || any(uv > extent.zw)) { continue; }
         let layer_uv = (uv - extent.xy) / (extent.zw - extent.xy);
+        // #if terrain_overlay_mipmaps
+        var s: vec4<f32>;
+        if (terrain_overlay.reveal[i].w > 0.5) {
+            // The reveal threshold uses a key, which must keep its original sampling.
+            s = textureSampleLevel(terrain_overlays, terrain_overlay_sampler, layer_uv, i32(i), 0.0);
+        } else {
+            let span = extent.zw - extent.xy;
+            s = textureSampleGrad(terrain_overlays, terrain_overlay_sampler, layer_uv, i32(i), uv_dx / span, uv_dy / span);
+        }
+        // #else
         var s = textureSampleLevel(terrain_overlays, terrain_overlay_sampler, layer_uv, i32(i), 0.0);
+        // #endif
         if (terrain_overlay.reveal[i].w > 0.5) {
             s = terrain_overlay_reveal(i, s);
         }

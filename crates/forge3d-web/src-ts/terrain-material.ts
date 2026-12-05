@@ -637,6 +637,10 @@ export function normalizeTerrainMaterial(
       sigmaScale: positive(specularAa.sigmaScale, 1, "specularAa.sigmaScale"),
     },
     debugView: oneOf(input.debugView, "none", DEBUG_VIEWS, "debugView"),
+    useDirectionalLightColor: bool(input.useDirectionalLightColor, false, "useDirectionalLightColor"),
+    smoothPerspectiveShading: bool(input.smoothPerspectiveShading, false, "smoothPerspectiveShading"),
+    useLambertianLighting: bool(input.useLambertianLighting, false, "useLambertianLighting"),
+    useMultisampleCoverage: bool(input.useMultisampleCoverage, false, "useMultisampleCoverage"),
     virtualTexture: virtualTexture(input.virtualTexture),
     waterMask: mask(input.waterMask, "waterMask"),
   };

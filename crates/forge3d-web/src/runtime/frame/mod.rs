@@ -1,5 +1,6 @@
 //! Ordered feature execution. Capture never advances display motion or LOD.
 mod capture;
+pub(super) mod coverage;
 mod direct;
 use super::{terrain::CaptureCameraUniform, Forge3DRuntime};
 use crate::error::WebError;

@@ -604,8 +604,15 @@ pub(super) fn set_terrain_options_runtime(
         material.as_ref(),
         screen,
     );
-    let overlays = overlay_plan
-        .map(|(plan, keys, planning)| TerrainOverlayState::new(&context, plan, keys, planning));
+    let pipeline_cache = runtime.terrain_pipeline_cache.as_mut().ok_or_else(|| {
+        WebError::new(
+            Forge3DErrorCode::RuntimeDisposed,
+            "Runtime terrain pipeline cache is not available",
+        )
+    })?;
+    let overlays = overlay_plan.map(|(plan, keys, planning)| {
+        TerrainOverlayState::new(&context, plan, keys, planning, pipeline_cache)
+    });
     let vt = match vt_plan {
         Some((plan, layer, settings)) => Some(super::terrain_vt::TerrainVtState::new(
             &context, plan, layer, settings,
@@ -624,12 +631,7 @@ pub(super) fn set_terrain_options_runtime(
         &runtime.camera,
         runtime.width,
         runtime.height,
-        runtime.terrain_pipeline_cache.as_mut().ok_or_else(|| {
-            WebError::new(
-                Forge3DErrorCode::RuntimeDisposed,
-                "Runtime terrain pipeline cache is not available",
-            )
-        })?,
+        pipeline_cache,
         features,
         material_resources,
         overlays,
@@ -1060,12 +1062,13 @@ pub(super) struct TerrainPipelineCache {
     probe_textured_slots: W08Slots,
     /// Empty group 2 bound by untextured variants.
     pub(super) empty_bind_group: wgpu::BindGroup,
+    overlay_mips: Option<super::terrain_overlay_mips::TerrainOverlayMips>,
     pipeline_layout: wgpu::PipelineLayout,
     textured_pipeline_layout: wgpu::PipelineLayout,
     probe_pipeline_layout: wgpu::PipelineLayout,
     probe_textured_pipeline_layout: wgpu::PipelineLayout,
     masked_layouts: Vec<wgpu::PipelineLayout>,
-    variants: std::collections::HashMap<(u64, wgpu::TextureFormat), TerrainPipelineVariant>,
+    variants: std::cell::RefCell<std::collections::HashMap<(u64, wgpu::TextureFormat, u32, bool), TerrainPipelineVariant>>,
     /// Offline capture pipelines keyed by capture-specialized features.
     capture_variants:
         std::collections::HashMap<(u64, super::offline::CapturePass, bool), wgpu::RenderPipeline>,
@@ -1187,6 +1190,7 @@ impl TerrainPipelineCache {
         }
         Self {
             masked_layouts,
+            overlay_mips: None,
             bind_group_layout,
             slots,
             textured_bind_group_layout,
@@ -1200,7 +1204,7 @@ impl TerrainPipelineCache {
             textured_pipeline_layout,
             probe_pipeline_layout,
             probe_textured_pipeline_layout,
-            variants: std::collections::HashMap::new(),
+            variants: Default::default(),
             capture_variants: std::collections::HashMap::new(),
         }
     }
@@ -1307,6 +1311,17 @@ impl TerrainPipelineCache {
         features: ShaderFeatures,
         surface_format: wgpu::TextureFormat,
     ) -> TerrainPipelineVariant {
+        self.sampled_variant(device, features, surface_format, 1, false)
+    }
+
+    pub(super) fn sampled_variant(
+        &self,
+        device: &wgpu::Device,
+        features: ShaderFeatures,
+        surface_format: wgpu::TextureFormat,
+        samples: u32,
+        linear: bool,
+    ) -> TerrainPipelineVariant {
         let pipeline_layout = if features.masked_reflection() || features.aerial() {
             &self.masked_layouts[ProfileKey::from_features(features).index()]
         } else {
@@ -1317,19 +1332,20 @@ impl TerrainPipelineCache {
                 (true, true) => &self.probe_textured_pipeline_layout,
             }
         };
-        self.variants
-            .entry((features.bits(), surface_format))
+        self.variants.borrow_mut()
+            .entry((features.bits(), surface_format, samples, linear))
             .or_insert_with(|| {
                 let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                     label: Some("forge3d-web-terrain-shader"),
                     source: wgpu::ShaderSource::Wgsl(specialize(TERRAIN_SHADER, features).into()),
                 });
-                let pipeline = create_terrain_render_pipeline(
-                    device,
-                    surface_format,
-                    pipeline_layout,
-                    &shader,
-                );
+                let targets = [Some(wgpu::ColorTargetState {
+                    format: surface_format,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })];
+                let fragment = if linear { "fs_radiance" } else { "fs_main" };
+                let pipeline = build_terrain_pipeline(device, pipeline_layout, &shader, fragment, &targets, samples);
                 TerrainPipelineVariant { features, pipeline }
             })
             .clone()
@@ -1455,7 +1471,7 @@ pub(super) fn set_terrain_overlays_runtime(
         Err(forge3d_core::error::Forge3dError::ResourceLimitExceeded { .. }) => return Ok(false),
         Err(error) => return Err(map_core_error(error)),
     };
-    Ok(state.update_in_place(&context.queue, plan, keys))
+    Ok(state.update_in_place(&context, plan, keys))
 }
 
 /// Live opacity and reveal values of reveal layers, by name: a uniform write,
@@ -1502,6 +1518,7 @@ pub(super) struct TerrainOverlayState {
     texture_view: wgpu::TextureView,
     sampler: wgpu::Sampler,
     uniform_buffer: wgpu::Buffer,
+    mip_generator: Option<super::terrain_overlay_mips::TerrainOverlayMips>,
     /// Texture + uniform bytes (ledger `terrain:overlays`).
     gpu_bytes: u64,
 }
@@ -1512,11 +1529,21 @@ impl TerrainOverlayState {
         plan: forge3d_core::terrain_overlay::OverlayPlan,
         keys: Vec<u64>,
         planning: OverlayPlanning,
+        pipeline_cache: &mut TerrainPipelineCache,
     ) -> Self {
         let device = &context.device;
         let layers = plan.layers.len().max(1) as u32;
         let width = plan.width.max(1);
         let height = plan.height.max(1);
+        let mip_generator = (plan.mip_level_count > 1).then(|| {
+            pipeline_cache.overlay_mips.get_or_insert_with(|| {
+                super::terrain_overlay_mips::TerrainOverlayMips::new(device)
+            }).clone()
+        });
+        let mut usage = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST;
+        if mip_generator.is_some() {
+            usage |= wgpu::TextureUsages::RENDER_ATTACHMENT;
+        }
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("forge3d-web-terrain-overlays"),
             size: wgpu::Extent3d {
@@ -1524,15 +1551,15 @@ impl TerrainOverlayState {
                 height,
                 depth_or_array_layers: layers,
             },
-            mip_level_count: 1,
+            mip_level_count: plan.mip_level_count,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Rgba8UnormSrgb,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            usage,
             view_formats: &[],
         });
         for index in 0..plan.layers.len() {
-            Self::write_layer(&context.queue, &texture, &plan, index);
+            Self::write_layer(context, &texture, &plan, index, mip_generator.as_ref());
         }
         let texture_view = texture.create_view(&wgpu::TextureViewDescriptor {
             label: Some("forge3d-web-terrain-overlays"),
@@ -1546,7 +1573,11 @@ impl TerrainOverlayState {
             address_mode_w: wgpu::AddressMode::ClampToEdge,
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::MipmapFilterMode::Nearest,
+            mipmap_filter: if mip_generator.is_some() {
+                wgpu::MipmapFilterMode::Linear
+            } else {
+                wgpu::MipmapFilterMode::Nearest
+            },
             ..Default::default()
         });
         let uniform = TerrainOverlayUniformGpu::from_plan(&plan);
@@ -1565,6 +1596,7 @@ impl TerrainOverlayState {
             texture_view,
             sampler,
             uniform_buffer,
+            mip_generator,
         }
     }
 
@@ -1575,10 +1607,11 @@ impl TerrainOverlayState {
 
     /// Uploads `plan.layers[index]` into slice `index` of the array texture.
     fn write_layer(
-        queue: &wgpu::Queue,
+        context: &GpuContext,
         texture: &wgpu::Texture,
         plan: &forge3d_core::terrain_overlay::OverlayPlan,
         index: usize,
+        mip_generator: Option<&super::terrain_overlay_mips::TerrainOverlayMips>,
     ) {
         let width = plan.width.max(1);
         let height = plan.height.max(1);
@@ -1587,7 +1620,7 @@ impl TerrainOverlayState {
             width as usize * 4,
             height as usize,
         );
-        queue.write_texture(
+        context.queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture,
                 mip_level: 0,
@@ -1610,6 +1643,9 @@ impl TerrainOverlayState {
                 depth_or_array_layers: 1,
             },
         );
+        if let Some(generator) = mip_generator.filter(|_| plan.layers[index].reveal.is_none()) {
+            generator.generate(context, texture, index as u32);
+        }
     }
 
     /// Replaces the plan in place when `plan` has the committed shape
@@ -1617,13 +1653,14 @@ impl TerrainOverlayState {
     /// Returns `false` without touching anything otherwise.
     fn update_in_place(
         &mut self,
-        queue: &wgpu::Queue,
+        context: &GpuContext,
         plan: forge3d_core::terrain_overlay::OverlayPlan,
         keys: Vec<u64>,
     ) -> bool {
         if plan.width != self.plan.width
             || plan.height != self.plan.height
             || plan.layers.len() != self.plan.layers.len()
+            || plan.mip_level_count != self.plan.mip_level_count
             || plan.downscaled
             || self.plan.downscaled
         {
@@ -1631,11 +1668,11 @@ impl TerrainOverlayState {
         }
         for (index, key) in keys.iter().enumerate() {
             if self.keys.get(index) != Some(key) {
-                Self::write_layer(queue, &self.texture, &plan, index);
+                Self::write_layer(context, &self.texture, &plan, index, self.mip_generator.as_ref());
             }
         }
         let uniform = TerrainOverlayUniformGpu::from_plan(&plan);
-        queue.write_buffer(&self.uniform_buffer, 0, bytemuck::bytes_of(&uniform));
+        context.queue.write_buffer(&self.uniform_buffer, 0, bytemuck::bytes_of(&uniform));
         self.plan = plan;
         self.keys = keys;
         true
@@ -1970,6 +2007,7 @@ impl TerrainRenderResources {
             .with_terrain_material_regions(self.material.regions)
             .with_terrain_w08(self.clipmap.is_some(), self.streaming.is_some())
             .with_terrain_w08_h2b(self.overlays.is_some(), self.vt.is_some())
+            .with_terrain_overlay_mipmaps(self.overlays.as_ref().is_some_and(|o| o.plan.mip_level_count > 1))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2373,7 +2411,8 @@ impl TerrainRenderResources {
                 .with_terrain_material(material.shader_enabled)
                 .with_terrain_material_regions(material.regions)
                 .with_terrain_w08(clipmap_state.is_some(), streaming_state.is_some())
-                .with_terrain_w08_h2b(overlays.is_some(), vt.is_some()),
+                .with_terrain_w08_h2b(overlays.is_some(), vt.is_some())
+                .with_terrain_overlay_mipmaps(overlays.as_ref().is_some_and(|o| o.plan.mip_level_count > 1)),
             surface_format,
         );
 
@@ -3300,7 +3339,7 @@ pub(super) fn create_terrain_render_pipeline(
         blend: None,
         write_mask: wgpu::ColorWrites::ALL,
     })];
-    build_terrain_pipeline(device, pipeline_layout, shader, "fs_main", &targets)
+    build_terrain_pipeline(device, pipeline_layout, shader, "fs_main", &targets, 1)
 }
 
 fn build_terrain_pipeline(
@@ -3309,6 +3348,7 @@ fn build_terrain_pipeline(
     shader: &wgpu::ShaderModule,
     fragment_entry: &str,
     targets: &[Option<wgpu::ColorTargetState>],
+    samples: u32,
 ) -> wgpu::RenderPipeline {
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("forge3d-web-terrain-pipeline"),
@@ -3356,7 +3396,7 @@ fn build_terrain_pipeline(
             stencil: wgpu::StencilState::default(),
             bias: wgpu::DepthBiasState::default(),
         }),
-        multisample: wgpu::MultisampleState::default(),
+        multisample: wgpu::MultisampleState { count: samples, ..Default::default() },
         multiview_mask: None,
         cache: None,
     })
@@ -3787,6 +3827,11 @@ struct VertexOutput {
     @location(0) height: f32,
     @location(1) uv: vec2<f32>,
     @location(2) world_position: vec3<f32>,
+    // #if tm_smooth_perspective
+    // #if terrain_material
+    @location(3) mesh_normal: vec3<f32>,
+    // #endif
+    // #endif
 };
 
 struct TerrainSample {
@@ -3957,6 +4002,11 @@ fn vs_main(input: VertexInput) -> VertexOutput {
         let world_position = vec3<f32>(world_xz.x, world_y, world_xz.y);
         output.position = camera.view_projection * vec4<f32>(world_position, 1.0);
         output.world_position = world_position;
+        // #if tm_smooth_perspective
+        // #if terrain_material
+        output.mesh_normal = tm_perspective_normal(uv_fine);
+        // #endif
+        // #endif
         return output;
     }
     // #endif
@@ -3975,6 +4025,15 @@ fn vs_main(input: VertexInput) -> VertexOutput {
     );
     output.position = camera.view_projection * vec4<f32>(world_position, 1.0);
     output.world_position = world_position;
+    // #if tm_smooth_perspective
+    // #if terrain_material
+    // #if tm_lambertian_lighting
+    output.mesh_normal = tm_grid_vertex_normal(input.uv);
+    // #else
+    output.mesh_normal = tm_perspective_normal(input.uv);
+    // #endif
+    // #endif
+    // #endif
     // #endif
     return output;
 }
@@ -4474,21 +4533,6 @@ fn terrain_screen_sample(input: VertexOutput) -> TerrainSample {
     // #endif
 }
 
-// #if capture
-// Offline/AOV capture: primary targets (HDR color, normalized linear depth,
-// object ID, pixel motion) and surface targets (albedo, shading normal).
-struct CapturePrimaryOutput {
-    @location(0) color: vec4<f32>,
-    @location(1) depth: f32,
-    @location(2) id: u32,
-    @location(3) motion: vec2<f32>,
-};
-
-struct CaptureSurfaceOutput {
-    @location(0) albedo: vec4<f32>,
-    @location(1) normal: vec4<f32>,
-};
-
 fn terrain_capture_sample(input: VertexOutput) -> TerrainSample {
     var result: TerrainSample;
     result.radiance = color_ramp.clear_color.xyz;
@@ -4510,6 +4554,30 @@ fn terrain_capture_sample(input: VertexOutput) -> TerrainSample {
     }
     return result;
 }
+
+@fragment
+fn fs_radiance(input: VertexOutput) -> @location(0) vec4<f32> {
+    let terrain = terrain_capture_sample(input);
+    if !terrain.covered {
+        discard;
+    }
+    return vec4<f32>(terrain.radiance, 1.0);
+}
+
+// #if capture
+// Offline/AOV capture: primary targets (HDR color, normalized linear depth,
+// object ID, pixel motion) and surface targets (albedo, shading normal).
+struct CapturePrimaryOutput {
+    @location(0) color: vec4<f32>,
+    @location(1) depth: f32,
+    @location(2) id: u32,
+    @location(3) motion: vec2<f32>,
+};
+
+struct CaptureSurfaceOutput {
+    @location(0) albedo: vec4<f32>,
+    @location(1) normal: vec4<f32>,
+};
 
 fn capture_linear_depth(world_position: vec3<f32>) -> f32 {
     let view_depth = dot(

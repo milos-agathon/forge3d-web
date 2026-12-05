@@ -720,6 +720,24 @@ fn plan_reusing(
 }
 
 #[test]
+fn imagery_mips_are_admitted_with_the_full_chain() {
+    let mut settings = reuse_settings(vec![layer("base")]);
+    settings.output_size = Some([33, 17]);
+    let base = plan_reusing(&settings, None).0;
+    assert_eq!((base.mip_level_count, base.gpu_bytes), (1, 2244));
+
+    settings.mipmaps = true;
+    let full = plan_overlays_local_uv(&settings, &georef_none(), 64, 64, 4096, 2928).unwrap();
+    assert_eq!((full.mip_level_count, full.gpu_bytes), (6, 2928));
+    let budgeted = plan_overlays_local_uv(&settings, &georef_none(), 64, 64, 4096, 2927).unwrap();
+    assert!(budgeted.downscaled && budgeted.gpu_bytes <= 2927);
+
+    settings.layers[0] = layer("key").with_reveal(Some(OverlayReveal::default()));
+    let reveal = plan_reusing(&settings, None).0;
+    assert_eq!((reveal.mip_level_count, reveal.gpu_bytes), (1, 2244));
+}
+
+#[test]
 fn reusing_plan_is_byte_identical_to_a_fresh_plan() {
     let base = layer("base");
     let lava = OverlayLayer::new("lava", solid_image([255, 112, 40, 214]))

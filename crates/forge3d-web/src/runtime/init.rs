@@ -229,6 +229,7 @@ pub(super) async fn create_runtime_with_context(
         postfx: None,
         vectors: None,
         scatter: None,
+        coverage: Default::default(),
         time_seconds: 0.0,
         probe_count: 0,
         reflection_probe_count: 0,

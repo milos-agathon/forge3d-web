@@ -372,6 +372,10 @@ export function normalizeTerrainOverlays(
     }
     settings.outputSize = [input.outputSize[0], input.outputSize[1]];
   }
+  if (input.mipmaps !== undefined) {
+    if (typeof input.mipmaps !== "boolean") throw invalidInput("overlay.mipmaps", "mipmaps must be a boolean");
+    settings.mipmaps = input.mipmaps;
+  }
   const visible = terrainOverlayVisibleLayers(settings).length;
   if (visible > MAX_VISIBLE_LAYERS) {
     throw invalidInput(

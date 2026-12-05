@@ -11,6 +11,7 @@ use crate::error::{Forge3dError, Result};
 
 mod texture;
 
+pub(crate) use texture::rgba8_mip_chain_bytes;
 pub use texture::{
     assemble_aux_array, assemble_material_array, TerrainAuxArray, TerrainLayerImage,
     TerrainMaskImage, TerrainMaterialArray, TerrainMaterialDiagnostic,

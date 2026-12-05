@@ -673,6 +673,7 @@ fn encode_capture(
             surface: session.surface,
             overlay: session.overlay,
             realtime: false,
+            terrain_coverage: false,
             depth_reference: false,
             vector_view_projection,
         },

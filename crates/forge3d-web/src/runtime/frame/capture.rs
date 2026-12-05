@@ -33,6 +33,7 @@ pub(in crate::runtime) struct CaptureView<'a> {
     pub surface: bool,
     pub overlay: bool,
     pub realtime: bool,
+    pub terrain_coverage: bool,
     pub depth_reference: bool,
     pub vector_view_projection: Option<[[f32; 4]; 4]>,
 }
@@ -41,13 +42,13 @@ pub(in crate::runtime) fn encode_capture_view(
     session: &CaptureView<'_>,
     encoder: &mut wgpu::CommandEncoder,
     surface: bool,
-) {
+) -> bool {
     let (Some(lighting), Some(textures), Some(ibl)) = (
         runtime.lighting.as_ref(),
         runtime.textures.as_ref(),
         runtime.ibl.as_ref(),
     ) else {
-        return;
+        return false;
     };
     if let Some(e) = runtime
         .environment
@@ -131,6 +132,12 @@ pub(in crate::runtime) fn encode_capture_view(
             scatter.draw(&mut pass, runtime, Some(*which));
         }
     }
+    let mut coverage = runtime.coverage.borrow_mut();
+    let sampled = session.terrain_coverage
+        && super::coverage::encode(runtime, encoder, targets, &mut coverage);
+    if !sampled && session.realtime {
+        coverage.take();
+    }
     super::super::vector::encode_capture(
         runtime,
         encoder,
@@ -188,4 +195,5 @@ pub(in crate::runtime) fn encode_capture_view(
             scene.draw_capture_overlays(&mut pass);
         }
     }
+    sampled
 }

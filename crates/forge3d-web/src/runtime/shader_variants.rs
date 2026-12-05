@@ -55,7 +55,19 @@ const TM_ALBEDO: u64 = 1 << 40;
 const TM_WATER: u64 = 1 << 47;
 const TM_AERIAL: u64 = 1 << 48;
 const MASKED_REFLECTION: u64 = 1 << 49;
-const TM_ALL: u64 = TM_WATER | TM_POM | TM_DETAIL | TM_LAYERS | TM_DEBUG | TM_ALBEDO;
+const TM_DIRECTIONAL_LIGHT_COLOR: u64 = 1 << 52;
+const TM_SMOOTH_PERSPECTIVE: u64 = 1 << 53;
+const TM_LAMBERTIAN_LIGHTING: u64 = 1 << 54;
+const TERRAIN_OVERLAY_MIPMAPS: u64 = 1 << 55;
+const TM_ALL: u64 = TM_WATER
+    | TM_POM
+    | TM_DETAIL
+    | TM_LAYERS
+    | TM_DEBUG
+    | TM_ALBEDO
+    | TM_DIRECTIONAL_LIGHT_COLOR
+    | TM_SMOOTH_PERSPECTIVE
+    | TM_LAMBERTIAN_LIGHTING;
 /// W08 clipmap geometry branch (geometry uniform + clipmap vs_main).
 const TERRAIN_CLIPMAP: u64 = 1 << 41;
 /// W08 streamed heightfield (atlas + page-table height helpers).
@@ -86,7 +98,7 @@ impl ShaderFeatures {
     }
     /// Every region: the unspecialized template.
     #[cfg(test)]
-    pub(crate) const ALL: Self = Self(ALL_BITS);
+    pub(crate) const ALL: Self = Self(ALL_BITS | TM_ALL | TERRAIN_OVERLAY_MIPMAPS);
 
     pub(crate) fn aerial(self) -> bool {
         self.0 & TM_AERIAL != 0
@@ -107,7 +119,7 @@ impl ShaderFeatures {
 
     #[cfg(test)]
     pub(crate) fn from_bits(bits: u64) -> Self {
-        Self(bits & ALL_BITS)
+        Self(bits & Self::ALL.0)
     }
 
     fn with(self, bit: u64, enabled: bool) -> Self {
@@ -208,6 +220,18 @@ impl ShaderFeatures {
             .with(TM_DEBUG, regions.debug)
             .with(TM_ALBEDO, regions.albedo)
             .with(TM_WATER, regions.water)
+            .with(
+                TM_DIRECTIONAL_LIGHT_COLOR,
+                regions.directional_light_color && self.0 & TERRAIN_PERSPECTIVE != 0,
+            )
+            .with(
+                TM_SMOOTH_PERSPECTIVE,
+                regions.smooth_perspective_shading && self.0 & TERRAIN_PERSPECTIVE != 0,
+            )
+            .with(
+                TM_LAMBERTIAN_LIGHTING,
+                regions.lambertian_lighting && self.0 & TERRAIN_PERSPECTIVE != 0,
+            )
     }
 
     /// Adds or clears the W08 terrain clipmap/streaming regions.
@@ -223,6 +247,10 @@ impl ShaderFeatures {
         Self(self.0 & !(TERRAIN_OVERLAYS | TERRAIN_VT))
             .with(TERRAIN_OVERLAYS, overlays)
             .with(TERRAIN_VT, vt)
+    }
+
+    pub(crate) fn with_terrain_overlay_mipmaps(self, enabled: bool) -> Self {
+        self.with(TERRAIN_OVERLAY_MIPMAPS, enabled && self.0 & TERRAIN_OVERLAYS != 0)
     }
 
     /// Adds the offline capture entry points and capture-only uniform fields.
@@ -256,12 +284,16 @@ impl ShaderFeatures {
             "tm_debug" => TM_DEBUG,
             "tm_albedo" => TM_ALBEDO,
             "tm_water" => TM_WATER,
+            "tm_directional_light_color" => TM_DIRECTIONAL_LIGHT_COLOR,
+            "tm_smooth_perspective" => TM_SMOOTH_PERSPECTIVE,
+            "tm_lambertian_lighting" => TM_LAMBERTIAN_LIGHTING,
             "tm_aerial" => TM_AERIAL,
             "tm_environment" => TM_AERIAL | MASKED_REFLECTION,
             "masked_reflection" => MASKED_REFLECTION,
             "terrain_clipmap" => TERRAIN_CLIPMAP,
             "terrain_streaming" => TERRAIN_STREAMING,
             "terrain_overlay" | "terrain_overlays" => TERRAIN_OVERLAYS,
+            "terrain_overlay_mipmaps" => TERRAIN_OVERLAY_MIPMAPS,
             "terrain_vt" => TERRAIN_VT,
             "probes" => PROBES,
             other => {

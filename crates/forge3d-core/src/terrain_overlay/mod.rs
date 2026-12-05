@@ -338,6 +338,8 @@ pub struct OverlaySettings {
     /// Optional composite dimensions independent of the elevation grid.
     /// Device limits and the existing overlay budget still bound allocations.
     pub output_size: Option<[u32; 2]>,
+    /// Reserve a mip chain for the GPU UV compositor. Reveal keys still use level zero.
+    pub mipmaps: bool,
 }
 
 impl Default for OverlaySettings {
@@ -348,6 +350,7 @@ impl Default for OverlaySettings {
             layers: Vec::new(),
             resolution_scale: 1.0,
             output_size: None,
+            mipmaps: false,
         }
     }
 }
@@ -571,7 +574,9 @@ pub struct OverlayPlan {
     pub height: u32,
     /// Visible layers in application order (z_order, stable input index).
     pub layers: Vec<PlannedOverlay>,
-    /// `layers * width * height * 4`.
+    /// Number of levels allocated for each slice. The CPU composite uses one.
+    pub mip_level_count: u32,
+    /// Total bytes of all texture slices and levels.
     pub gpu_bytes: u64,
     /// Requested target dims before budget downscaling.
     pub requested_width: u32,
@@ -587,6 +592,7 @@ impl OverlayPlan {
             width: 0,
             height: 0,
             layers: Vec::new(),
+            mip_level_count: 1,
             gpu_bytes: 0,
             requested_width: 0,
             requested_height: 0,
@@ -986,16 +992,24 @@ fn plan_overlays_impl(
     let req_h = requested_h.clamp(1, max_dim);
 
     let visible = settings.visible_layers();
-    let nlayers = visible.len() as u64;
+    let nlayers = visible.len() as u32;
+    let mipmaps = local_uv && settings.mipmaps && visible.iter().any(|layer| layer.reveal.is_none());
+    let allocation_bytes = |width: u32, height: u32| {
+        if mipmaps {
+            crate::terrain_material::rgba8_mip_chain_bytes(width, height, nlayers)
+        } else {
+            u64::from(nlayers) * u64::from(width) * u64::from(height) * 4
+        }
+    };
 
     let (mut tw, mut th) = (req_w, req_h);
     let mut downscaled = false;
-    let mut gpu_bytes = nlayers * tw as u64 * th as u64 * 4;
+    let mut gpu_bytes = allocation_bytes(tw, th);
     while gpu_bytes > budget_bytes && (tw > 16 || th > 16) {
         tw = (tw / 2).max(16);
         th = (th / 2).max(16);
         downscaled = true;
-        gpu_bytes = nlayers * tw as u64 * th as u64 * 4;
+        gpu_bytes = allocation_bytes(tw, th);
     }
     if gpu_bytes > budget_bytes {
         return Err(Forge3dError::ResourceLimitExceeded {
@@ -1044,6 +1058,11 @@ fn plan_overlays_impl(
             width: tw,
             height: th,
             layers,
+            mip_level_count: if mipmaps {
+                crate::resources::mip_level_count(tw, th)?
+            } else {
+                1
+            },
             gpu_bytes,
             requested_width: req_w,
             requested_height: req_h,
