@@ -11,6 +11,7 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 - Added fail-closed SAF-03 shipping-Safari acceptance with exact Selenium 4.35.0/SafariDriver automation, native input and screenshot proof, independent 30-cycle visibility and persisted-true BFCache evidence, a cold-reload control, complete FND-07 benchmark retention, and a separately inventoried probe-only Safari Technology Preview result. Safari remains `NOT_PROVEN` pending protected physical execution.
 
 ### Changed
+- Clipmap terrain keeps one mesh when the camera moves. Ring centers are added in the vertex shader, and each outer ring draws a prebuilt hole band. `getTerrainGeometryReport()` vertex, index and triangle counts stay the counts of the drawn mesh. The `terrain:clipmap` memory entry is larger because the buffers store every hole position and the geometry uniform is 400 bytes. A clipmap color pass draws the shared mesh once and one band per outer ring.
 - Narrowed the repository to browser/npm/WASM scope by removing Python/native surfaces, legacy root source, old examples/docs/assets, and generated local artifacts.
 
 ## [1.26.3] - 2026-06-18

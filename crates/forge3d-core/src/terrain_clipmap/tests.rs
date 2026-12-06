@@ -806,3 +806,99 @@ fn test_height_discontinuity_tolerance_and_negative_control() {
         "negative control not detected: {report:?} tolerance {tolerance}"
     );
 }
+
+// ------------------------------------------------------- static mesh --
+
+/// A triangle as three `(absolute grid, ring, flags, morph bits)` vertices,
+/// rotated so the smallest vertex comes first (winding kept).
+type TriKey = [([i32; 2], u32, u32, u32); 3];
+
+fn tri_key(v: [ClipmapVertex; 3], centers: &[[i32; 2]]) -> TriKey {
+    let key = |v: ClipmapVertex| {
+        let c = centers[v.ring as usize];
+        (
+            [v.grid[0] + c[0], v.grid[1] + c[1]],
+            v.ring,
+            v.flags,
+            v.morph.to_bits(),
+        )
+    };
+    let mut k = [key(v[0]), key(v[1]), key(v[2])];
+    let first = (0..3).min_by_key(|&i| k[i]).unwrap();
+    k.rotate_left(first);
+    k
+}
+
+fn sorted_triangles(
+    vertices: &[ClipmapVertex],
+    indices: &[u32],
+    centers: &[[i32; 2]],
+) -> Vec<TriKey> {
+    let mut out: Vec<TriKey> = indices
+        .chunks_exact(3)
+        .map(|t| {
+            tri_key(
+                [
+                    vertices[t[0] as usize],
+                    vertices[t[1] as usize],
+                    vertices[t[2] as usize],
+                ],
+                centers,
+            )
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// For every hole position, the static mesh plus the ring centers draws
+/// exactly the triangles `ClipmapMesh::generate` produces for that layout:
+/// same positions, rings, flags, morph weights and winding.
+#[test]
+fn test_static_mesh_draws_the_generated_triangles() {
+    let configs = [
+        ClipmapConfig::new(4, 4, 4, 10.0, 0.3).unwrap(),
+        ClipmapConfig::new(5, 8, 16, 10.0, 0.5).unwrap(),
+        ClipmapConfig::new(3, 6, 8, 10.0, 0.0).unwrap(),
+    ];
+    for config in &configs {
+        let mesh = StaticClipmapMesh::generate(config);
+        assert_eq!(
+            u64::from(mesh.drawn_index_count()) / 3,
+            estimate_triangle_count(config)
+        );
+        assert!(mesh.logical_vertex_count <= mesh.drawn_vertex_count());
+        let zero = vec![[0, 0]; config.ring_count as usize];
+        let mut seen = vec![std::collections::BTreeSet::new(); config.ring_count as usize];
+        for step_z in 0..24 {
+            for step_x in 0..24 {
+                let camera = [step_x as f32 * 0.75 - 7.3, step_z as f32 * 0.75 + 3.1];
+                let (layout, generated) = gen(config, 1.0, camera);
+                for ring in 1..config.ring_count {
+                    seen[ring as usize].insert(layout.hole_center_cells(ring));
+                }
+                let mut drawn: Vec<u32> = Vec::new();
+                for (start, count) in mesh.draw_ranges(&layout) {
+                    drawn
+                        .extend_from_slice(&mesh.indices[start as usize..(start + count) as usize]);
+                }
+                assert_eq!(drawn.len() as u32, mesh.drawn_index_count());
+                assert_eq!(
+                    mesh.logical_vertex_count,
+                    generated.vertices.len() as u32,
+                    "camera {camera:?}"
+                );
+                assert_eq!(
+                    sorted_triangles(&mesh.vertices, &drawn, &layout.centers),
+                    sorted_triangles(&generated.vertices, &generated.indices, &zero),
+                    "camera {camera:?}"
+                );
+            }
+        }
+        assert_eq!(
+            seen[1].len(),
+            CLIPMAP_HOLE_VARIANTS,
+            "ring 1 hole positions"
+        );
+    }
+}

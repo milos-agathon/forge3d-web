@@ -24,8 +24,9 @@ pub use lod_select::{
 };
 pub use mesh::{
     analyze_seams, calculate_triangle_reduction, clipmap_generate, clipmap_vertex_position,
-    estimate_triangle_count, ClipmapMesh, ClipmapMeshData, ClipmapVertex, MeshBounds, SeamReport,
-    CLIPMAP_FLAG_COARSE_BOUNDARY, CLIPMAP_FLAG_INNER_BOUNDARY, CLIPMAP_FLAG_SKIRT,
+    estimate_triangle_count, hole_variant_index, ClipmapMesh, ClipmapMeshData, ClipmapVertex,
+    MeshBounds, SeamReport, StaticClipmapMesh, CLIPMAP_FLAG_COARSE_BOUNDARY,
+    CLIPMAP_FLAG_INNER_BOUNDARY, CLIPMAP_FLAG_SKIRT, CLIPMAP_HOLE_VARIANTS,
 };
 
 pub use crate::terrain::clipmap_config::ClipmapConfig;
@@ -145,6 +146,22 @@ impl ClipmapLayout {
     /// `Hc` for the center block, in level-0 grid units.
     pub fn center_half_units(&self) -> i32 {
         self.center_half
+    }
+
+    /// Center of `ring`'s hole relative to the ring's own center, in that
+    /// ring's cells: `(c_{r-1} - c_r) / 2^r`, each axis in `-1..=1`. Ring 0's
+    /// hole is the center block, which shares its center.
+    pub fn hole_center_cells(&self, ring: u32) -> [i32; 2] {
+        if ring == 0 {
+            return [0, 0];
+        }
+        let spacing = self.spacing_units(ring);
+        let center = self.centers[ring as usize];
+        let finer = self.centers[ring as usize - 1];
+        [
+            (finer[0] - center[0]) / spacing,
+            (finer[1] - center[1]) / spacing,
+        ]
     }
 
     /// True when any snapped center differs (topology is per-config).

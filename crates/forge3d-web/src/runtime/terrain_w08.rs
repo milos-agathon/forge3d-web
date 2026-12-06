@@ -3,12 +3,12 @@
 //!
 //! The clipmap vertex data reuses the 20-byte `TerrainVertex` layout exactly:
 //! `position = [grid_x, morph, grid_z]`, `uv = [ring, flags]`. One grid unit
-//! equals the clipmap `base_cell_size`; `grid` is absolute units relative to
-//! the layout anchor so the ring centers are baked into the vertex buffer and
-//! the buffer is rewritten (constant size) whenever the snapped layout
-//! changes. All GPU-facing height lookup goes through the
-//! `terrain_height_*` WGSL helpers declared in the terrain template; this
-//! module only owns the Rust-side state and buffer/texture plumbing.
+//! equals the clipmap `base_cell_size`. `grid` is relative to the ring's
+//! snapped center; the vertex stage adds `TerrainGeometryUniform.ring_center`,
+//! so a camera move does not rewrite the mesh buffers. All GPU-facing height
+//! lookup goes through the `terrain_height_*` WGSL helpers declared in the
+//! terrain template; this module only owns the Rust-side state and
+//! buffer/texture plumbing.
 
 use super::gpu_completion::Completion;
 use std::collections::HashSet;
@@ -16,7 +16,8 @@ use std::collections::HashSet;
 use forge3d_core::gpu::GpuContext;
 use forge3d_core::terrain::{TerrainClipmapGeometry, TerrainHeightmapInput, TerrainStreaming};
 use forge3d_core::terrain_clipmap::{
-    estimate_triangle_count, ClipmapConfig, ClipmapLayout, ClipmapMesh, FrustumPlanes,
+    estimate_triangle_count, hole_variant_index, ClipmapConfig, ClipmapLayout, ClipmapVertex,
+    FrustumPlanes, StaticClipmapMesh, CLIPMAP_HOLE_VARIANTS,
 };
 use forge3d_core::terrain_stream::{
     plan_clipmap_requests, CoalescePolicy, Completion as TileCompletion, HeightMosaic,
@@ -73,6 +74,20 @@ pub(super) struct TerrainGeometryUniform {
     pub _pad0: f32,
     /// Per-ring data lod, packed 4 per vec4 for up to 16 rings.
     pub ring_data_lod: [[u32; 4]; 4],
+    /// Snapped center of each ring in level-0 grid units (`xy`; `zw` unused).
+    /// Clipmap vertices hold ring-local coordinates and the vertex stage adds
+    /// this, so a camera move rewrites these 256 bytes and no mesh buffer.
+    pub ring_center: [[i32; 4]; 16],
+}
+
+/// `ring_center` table for a layout (rings beyond the table are not drawn:
+/// the ring count is capped at 16).
+pub(super) fn ring_center_table(layout: &ClipmapLayout) -> [[i32; 4]; 16] {
+    let mut table = [[0i32; 4]; 16];
+    for (slot, center) in table.iter_mut().zip(&layout.centers) {
+        *slot = [center[0], center[1], 0, 0];
+    }
+    table
 }
 
 impl TerrainGeometryUniform {
@@ -108,6 +123,7 @@ impl TerrainGeometryUniform {
             morph_range: clipmap.config.morph_range,
             _pad0: 0.0,
             ring_data_lod: [[0; 4]; 4],
+            ring_center: ring_center_table(&clipmap.layout),
         };
         if let Some(stream) = streaming {
             uniform.mode_flags |= GEOMETRY_FLAG_STREAMING;
@@ -126,9 +142,10 @@ impl TerrainGeometryUniform {
 
 /// Camera-facing clipmap state for one committed terrain.
 ///
-/// The mesh is generated once at commit and regenerated whenever the snapped
-/// ring centers move (`layout.changed`); vertex/index counts are constant by
-/// construction, so the GPU buffers are fixed-size and rewritten in place.
+/// The mesh is generated once at commit and never rewritten: its vertices are
+/// relative to their ring's center, which the vertex stage reads from the
+/// geometry uniform. When the snapped ring centers move (`layout.changed`)
+/// only that uniform and the list of drawn index ranges change.
 pub(super) struct ClipmapGeometryState {
     pub config: ClipmapConfig,
     /// `s0` per axis (world units per level-0 grid unit).
@@ -137,9 +154,22 @@ pub(super) struct ClipmapGeometryState {
     /// `i` coincides with finest sample `i` when `s0 == spacing`.
     pub anchor: [f32; 2],
     pub layout: ClipmapLayout,
-    /// Packed `TerrainVertex` data for the current layout.
+    /// Packed `TerrainVertex` data in ring-local coordinates, for every hole
+    /// position of every ring.
     pub vertices: Vec<TerrainVertex>,
     pub indices: Vec<u32>,
+    /// `(index_start, index_count)` of each ring's band per hole position.
+    bands: Vec<[(u32, u32); CLIPMAP_HOLE_VARIANTS]>,
+    base_index_count: u32,
+    /// Index ranges the current layout draws: the base range, then one band
+    /// per ring.
+    pub draw_ranges: Vec<(u32, u32)>,
+    /// Indices one frame draws (the same for every layout).
+    pub drawn_index_count: u32,
+    /// Vertices of the drawn mesh, matching `ClipmapMesh::generate`. The
+    /// buffer is longer: it stores every hole position and repeats the
+    /// band's outer edge.
+    pub logical_vertex_count: u32,
     pub triangle_budget: u64,
     pub full_resolution_triangles: u64,
     /// Subsampled dense proxy drawn by the shadow depth pass (E2).
@@ -156,53 +186,54 @@ impl ClipmapGeometryState {
         let anchor = terrain.heightfield_origin();
         let layout =
             ClipmapLayout::for_camera_axes(&config, geometry.base_cell_size, anchor, camera_xz);
-        let mesh = ClipmapMesh::generate(&config, &layout);
+        let mesh = StaticClipmapMesh::generate(&config);
         let shadow_caster = shadow_proxy_dims(terrain.width, terrain.height);
         let triangle_budget = estimate_triangle_count(&config);
-        let full_resolution_triangles = mesh.full_resolution_triangles;
+        // Triangles of a uniform `s0` grid over the whole footprint.
+        let outer_half = layout.outer_half_units(config.ring_count - 1) as u64;
+        let full_resolution_triangles = (2 * outer_half) * (2 * outer_half) * 2;
         Ok(Self {
             config,
             s0: geometry.base_cell_size,
             anchor,
-            layout,
-            vertices: pack_clipmap_vertices(&mesh),
+            vertices: pack_clipmap_vertices(&mesh.vertices),
+            draw_ranges: mesh.draw_ranges(&layout),
+            drawn_index_count: mesh.drawn_index_count(),
+            logical_vertex_count: mesh.logical_vertex_count,
+            base_index_count: mesh.base_index_count,
+            bands: mesh.bands,
             indices: mesh.indices,
+            layout,
             triangle_budget,
             full_resolution_triangles,
             shadow_caster,
         })
     }
 
-    /// Snaps ring centers to `camera_xz`; on change regenerates the packed
-    /// mesh and returns it for `queue.write_buffer`. `None` = unchanged.
-    pub(super) fn update_layout(
-        &mut self,
-        camera_xz: [f32; 2],
-    ) -> Option<(&[TerrainVertex], &[u32])> {
+    /// Snaps ring centers to `camera_xz`. Returns true when they moved: the
+    /// caller then rewrites the `ring_center` table of the geometry uniform.
+    /// The mesh buffers stay as they are; only the drawn ranges are updated.
+    pub(super) fn update_layout(&mut self, camera_xz: [f32; 2]) -> bool {
         let layout = ClipmapLayout::for_camera_axes(&self.config, self.s0, self.anchor, camera_xz);
         if !layout.changed(&self.layout) {
-            return None;
+            return false;
         }
         self.layout = layout;
-        let mesh = ClipmapMesh::generate(&self.config, &self.layout);
-        debug_assert_eq!(
-            mesh.vertices.len(),
-            self.vertices.len(),
-            "clipmap vertex count changed across layouts"
-        );
-        debug_assert_eq!(
-            mesh.indices.len(),
-            self.indices.len(),
-            "clipmap index count changed across layouts"
-        );
-        self.vertices = pack_clipmap_vertices(&mesh);
-        self.indices = mesh.indices;
-        Some((&self.vertices, &self.indices))
+        self.draw_ranges.clear();
+        self.draw_ranges.push((0, self.base_index_count));
+        for (ring, variants) in self.bands.iter().enumerate().skip(1) {
+            let range = variants[hole_variant_index(self.layout.hole_center_cells(ring as u32))];
+            if range.1 > 0 {
+                self.draw_ranges.push(range);
+            }
+        }
+        true
     }
 
-    /// `terrain:clipmap` ledger bytes: the fixed-size clipmap vertex/index
-    /// buffers, the geometry uniform and the shadow-proxy grid. Known from
-    /// the CPU state, so the commit pre-checks it before any allocation.
+    /// `terrain:clipmap` ledger bytes: the clipmap vertex/index buffers
+    /// (every hole position, not only the drawn mesh), the geometry uniform
+    /// and the shadow-proxy grid. Known from the CPU state, so the commit
+    /// pre-checks it before any allocation.
     pub(super) fn gpu_bytes(&self) -> u64 {
         (self.vertices.len() * std::mem::size_of::<TerrainVertex>()
             + self.indices.len() * std::mem::size_of::<u32>()) as u64
@@ -227,8 +258,8 @@ impl ClipmapGeometryState {
 
 /// Packs `ClipmapVertex` records into the 20-byte `TerrainVertex` layout:
 /// `position = [grid_x, morph, grid_z]`, `uv = [ring, flags]`.
-fn pack_clipmap_vertices(mesh: &ClipmapMesh) -> Vec<TerrainVertex> {
-    mesh.vertices
+fn pack_clipmap_vertices(vertices: &[ClipmapVertex]) -> Vec<TerrainVertex> {
+    vertices
         .iter()
         .map(|vertex| TerrainVertex {
             position: [vertex.grid[0] as f32, vertex.morph, vertex.grid[1] as f32],
@@ -1172,8 +1203,8 @@ mod tests {
         use core::mem::offset_of;
         assert_eq!(
             std::mem::size_of::<TerrainGeometryUniform>(),
-            144,
-            "TerrainGeometryUniform must be exactly 144 bytes"
+            400,
+            "TerrainGeometryUniform must be exactly 400 bytes"
         );
         let expected: &[(&str, usize)] = &[
             ("s0", 0),
@@ -1191,6 +1222,7 @@ mod tests {
             ("morph_range", 72),
             ("_pad0", 76),
             ("ring_data_lod", 80),
+            ("ring_center", 144),
         ];
         let actual: &[usize] = &[
             offset_of!(TerrainGeometryUniform, s0),
@@ -1208,6 +1240,7 @@ mod tests {
             offset_of!(TerrainGeometryUniform, morph_range),
             offset_of!(TerrainGeometryUniform, _pad0),
             offset_of!(TerrainGeometryUniform, ring_data_lod),
+            offset_of!(TerrainGeometryUniform, ring_center),
         ];
         for ((name, expected), actual) in expected.iter().zip(actual.iter()) {
             assert_eq!(expected, actual, "TerrainGeometryUniform.{name} offset");

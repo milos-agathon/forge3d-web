@@ -1254,7 +1254,7 @@ pub(super) fn encode_shadow_passes(runtime: &Forge3DRuntime, encoder: &mut wgpu:
                             terrain.index_buffer.slice(..),
                             wgpu::IndexFormat::Uint32,
                         );
-                        pass.draw_indexed(0..terrain.index_count, 0, 0..1);
+                        terrain.draw_mesh(&mut pass);
                     }
                 }
             }

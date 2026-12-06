@@ -120,7 +120,7 @@ pub(in crate::runtime) fn encode_capture_view(
                 if terrain.render_mode == 1 {
                     pass.draw(0..3, 0..1);
                 } else {
-                    pass.draw_indexed(0..terrain.index_count, 0, 0..1);
+                    terrain.draw_mesh(&mut pass);
                 }
             }
         }

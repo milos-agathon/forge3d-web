@@ -207,7 +207,7 @@ pub(crate) fn scene_pass_draws(runtime: &Forge3DRuntime) -> Vec<PassDraw> {
             passes.push(PassDraw {
                 name: "terrain".to_string(),
                 group: PassGroup::World,
-                draws: 1,
+                draws: terrain.mesh_draw_count(),
                 triangles: u64::from(terrain.index_count) / 3,
             });
         }
@@ -218,7 +218,10 @@ pub(crate) fn scene_pass_draws(runtime: &Forge3DRuntime) -> Vec<PassDraw> {
             "terrain" => passes.push(PassDraw {
                 name: name.clone(),
                 group: PassGroup::World,
-                draws: u32::from(runtime.terrain.is_some()),
+                draws: runtime.terrain.as_ref().map_or(
+                    0,
+                    super::super::terrain::TerrainRenderResources::mesh_draw_count,
+                ),
                 triangles: runtime
                     .terrain
                     .as_ref()

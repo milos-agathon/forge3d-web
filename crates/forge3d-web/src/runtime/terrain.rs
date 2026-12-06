@@ -1865,8 +1865,9 @@ pub(super) struct TerrainRenderResources {
     pub(super) vertex_buffer: wgpu::Buffer,
     pub(super) index_buffer: wgpu::Buffer,
     pub(super) index_count: u32,
-    /// Vertex-buffer element count (clipmap mesh is constant-size; the
-    /// layout update rewrites contents only).
+    /// Vertices reported for this mesh. Grid terrain uses the heightfield
+    /// sample count. Clipmap terrain uses the drawn mesh's vertex count;
+    /// the GPU buffer is longer.
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     pub(super) vertex_count: u32,
     pub(super) render_mode: u32,
@@ -1898,8 +1899,8 @@ pub(super) struct TerrainRenderResources {
     /// Keeps the fallback page-table texture alive.
     #[allow(dead_code)]
     page_table_fallback: Option<wgpu::Texture>,
-    /// W08 clipmap mesh state; `RefCell` because camera updates rewrite the
-    /// fixed-size vertex/index buffers through `&self`.
+    /// W08 clipmap mesh state; `RefCell` because a camera update replaces
+    /// the ring centers and the drawn index ranges through `&self`.
     pub(super) clipmap: Option<std::cell::RefCell<super::terrain_w08::ClipmapGeometryState>>,
     /// W08 streamed heightfield state (mosaic + atlas + LOD-select pass).
     pub(super) streaming: Option<super::terrain_w08::HeightStreamingState>,
@@ -2067,15 +2068,16 @@ impl TerrainRenderResources {
 
         let (vertex_buffer, index_buffer, index_count, vertex_count) =
             if let Some(clipmap) = &clipmap_state {
-                // Fixed-size clipmap buffers; `update_layout` rewrites them
-                // in place when the snapped ring centers move.
+                // Clipmap buffers are written once: vertices are relative to
+                // their ring's center, and a camera move only changes the
+                // `ring_center` table and the drawn index ranges.
                 let vertex_buffer =
                     context
                         .device
                         .create_buffer_init(&wgpu::util::BufferInitDescriptor {
                             label: Some("forge3d-web-terrain-clipmap-vertices"),
                             contents: bytemuck::cast_slice(&clipmap.vertices),
-                            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                            usage: wgpu::BufferUsages::VERTEX,
                         });
                 let index_buffer =
                     context
@@ -2083,13 +2085,16 @@ impl TerrainRenderResources {
                         .create_buffer_init(&wgpu::util::BufferInitDescriptor {
                             label: Some("forge3d-web-terrain-clipmap-indices"),
                             contents: bytemuck::cast_slice(&clipmap.indices),
-                            usage: wgpu::BufferUsages::INDEX | wgpu::BufferUsages::COPY_DST,
+                            usage: wgpu::BufferUsages::INDEX,
                         });
                 (
                     vertex_buffer,
                     index_buffer,
-                    clipmap.indices.len() as u32,
-                    clipmap.vertices.len() as u32,
+                    // Indices one frame draws, and the vertex count of that
+                    // mesh. The buffers also hold the other hole positions
+                    // and repeat the band's outer edge.
+                    clipmap.drawn_index_count,
+                    clipmap.logical_vertex_count,
                 )
             } else {
                 let (vb, ib, ic) = create_terrain_mesh_buffers(context, terrain)?;
@@ -2458,6 +2463,34 @@ impl TerrainRenderResources {
         })
     }
 
+    /// Issues the indexed draw(s) of the terrain mesh on a pass whose vertex
+    /// and index buffers are already set. A grid is one range. A clipmap is
+    /// its base range plus, for each ring, the band of the ring's current
+    /// hole position (see `StaticClipmapMesh`).
+    pub(super) fn draw_mesh(&self, pass: &mut wgpu::RenderPass<'_>) {
+        match &self.clipmap {
+            Some(clipmap) => {
+                for &(start, count) in &clipmap.borrow().draw_ranges {
+                    pass.draw_indexed(start..start + count, 0, 0..1);
+                }
+            }
+            None => pass.draw_indexed(0..self.index_count, 0, 0..1),
+        }
+    }
+
+    /// Draws issued for this terrain in the color pass. Screen mode is the
+    /// fullscreen triangle. A clipmap is the shared range plus one band per
+    /// outer ring.
+    pub(super) fn mesh_draw_count(&self) -> u32 {
+        if self.render_mode == 1 {
+            return 1;
+        }
+        match &self.clipmap {
+            Some(clipmap) => clipmap.borrow().draw_ranges.len() as u32,
+            None => 1,
+        }
+    }
+
     fn update_camera(
         &self,
         context: &GpuContext,
@@ -2469,17 +2502,20 @@ impl TerrainRenderResources {
         context
             .queue
             .write_buffer(&self.camera_buffer, 0, bytemuck::bytes_of(&uniform));
-        // W08 (E2): snap clipmap ring centers to the camera; the fixed-size
-        // vertex/index buffers are rewritten in place on change.
+        // W08 (E2): snap clipmap ring centers to the camera. The mesh buffers
+        // hold ring-local coordinates and are not touched; on change only the
+        // `ring_center` table of the geometry uniform is rewritten.
         if let Some(clipmap) = &self.clipmap {
             let camera_xz = [camera.position[0], camera.position[2]];
-            if let Some((vertices, indices)) = clipmap.borrow_mut().update_layout(camera_xz) {
-                context
-                    .queue
-                    .write_buffer(&self.vertex_buffer, 0, bytemuck::cast_slice(vertices));
-                context
-                    .queue
-                    .write_buffer(&self.index_buffer, 0, bytemuck::cast_slice(indices));
+            let mut clipmap = clipmap.borrow_mut();
+            if clipmap.update_layout(camera_xz) {
+                let centers = super::terrain_w08::ring_center_table(&clipmap.layout);
+                context.queue.write_buffer(
+                    &self.geometry_buffer,
+                    core::mem::offset_of!(super::terrain_w08::TerrainGeometryUniform, ring_center)
+                        as u64,
+                    bytemuck::cast_slice(&centers),
+                );
             }
         }
         // W08 (E4): LOD-select params follow the display camera.
@@ -2714,17 +2750,17 @@ impl TerrainRenderResources {
             set_js_property(
                 &report,
                 "vertexCount",
-                &JsValue::from_f64(clipmap.vertices.len() as f64),
+                &JsValue::from_f64(f64::from(clipmap.logical_vertex_count)),
             );
             set_js_property(
                 &report,
                 "indexCount",
-                &JsValue::from_f64(clipmap.indices.len() as f64),
+                &JsValue::from_f64(f64::from(clipmap.drawn_index_count)),
             );
             set_js_property(
                 &report,
                 "triangleCount",
-                &JsValue::from_f64(clipmap.indices.len() as f64 / 3.0),
+                &JsValue::from_f64(f64::from(clipmap.drawn_index_count) / 3.0),
             );
             set_js_property(
                 &report,
@@ -3857,6 +3893,7 @@ struct TerrainGeometryUniform {
     morph_range: f32,
     _pad0: f32,
     ring_data_lod: array<vec4<u32>, 4>,
+    ring_center: array<vec4<i32>, 16>,
 }
 @group(0) @binding(12) var<uniform> terrain_geometry: TerrainGeometryUniform;
 // #endif
@@ -3919,8 +3956,9 @@ fn vs_main(input: VertexInput) -> VertexOutput {
     // #if terrain_clipmap
     // W08 (E2): clipmap vertex path — exact port of core
     // `clipmap_vertex_position` (DESIGN A5). `position = [grid_x, morph,
-    // grid_z]` holds absolute integer grid units relative to
-    // `terrain_geometry.anchor` (one unit = `s0` world units per axis);
+    // grid_z]` holds integer grid units relative to the ring center in
+    // `terrain_geometry.ring_center`; the stage adds that center before
+    // the A5 evaluation (one unit = `s0` world units per axis).
     // `uv = [ring, flags]` with CLIPMAP_FLAG_SKIRT = 1,
     // CLIPMAP_FLAG_COARSE_BOUNDARY = 2, CLIPMAP_FLAG_INNER_BOUNDARY = 4.
     // Runs before the dense-grid path whenever the committed geometry is
@@ -3929,10 +3967,11 @@ fn vs_main(input: VertexInput) -> VertexOutput {
     if ((terrain_geometry.mode_flags & 1u) != 0u) {
         let ring = u32(input.uv.x);
         let flags = u32(input.uv.y);
+        // `position.xz` is relative to the ring's snapped center.
         let grid = vec2<i32>(
             i32(round(input.position.x)),
             i32(round(input.position.z)),
-        );
+        ) + terrain_geometry.ring_center[ring].xy;
         // A5: k = max(morph, 0); skirt vertices carry morph = -1 -> k = 0.
         let k = max(input.position.y, 0.0);
         // A5: step = 1 << (ring + 1); coarse = grid - rem_euclid(grid, step)
