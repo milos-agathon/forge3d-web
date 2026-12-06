@@ -473,7 +473,10 @@ session.setScene(scene);
 - **Shadows.** Shadows are off until `enabled: true`. `ShadowConfig` selects one filter: `hard`, `pcf`, `pcss`,
   `vsm`, `evsm`, or `msm`. Cascades are a separate pipeline configured by
   `CascadedShadowConfig` (2–4 cascades, split lambda, blend range,
-  stabilization). The filter parser rejects `"csm"` with `INVALID_INPUT`:
+  stabilization). For perspective terrain, `maxDistance` limits the
+  shadow-camera coverage in camera world units, including for a single map.
+  Choose a distance that covers the receivers and terrain that casts onto
+  them. The filter parser rejects `"csm"` with `INVALID_INPUT`:
   "csm is a cascade pipeline, not a shadow filter". The map size is admitted
   against the memory budget. `getShadowReport()` returns the requested and
   effective filter and map size, the effective cascade state (`csmEnabled` is
@@ -668,6 +671,10 @@ const report = session.getTerrainMaterialReport();
   `roughness` in [0.04, 1], `metallic` and an optional sRGB RGBA8 `texture`.
   Layers blend by height and slope with the native Gaussian weights and are
   sampled triplanar (`triplanar.scale`, `blendSharpness`, `normalStrength`).
+- **Perspective sun visibility.** Set `material.sunVisibilityDirectOnly`
+  to multiply the directional light's RGB contribution by both DEM visibility
+  and shadow-map visibility. Ambient and environment light are evaluated
+  independently of these visibility factors.
 - **POM, curves and clamps.** `pom` runs the native occlusion ray march with
   binary refinement (`scale`, `minSteps`, `maxSteps` <= 100, `refineSteps`,
   `occlusion`). Native renders every `mode` with that march, so `relief` and
