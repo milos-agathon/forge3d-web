@@ -20,6 +20,8 @@ export interface ScatterContactInput { enabled?: boolean; distance?: number; str
 export interface ScatterBatchInput {
   /** W15: index in the scene's material collection (default zero). */
   materialIndex?: number;
+  /** Opt in to casting into the directional shadow maps. Defaults to false. */
+  castsShadow?: boolean;
   levels: readonly ScatterLevel[];
   /** N row-major affine 4x4 transforms. Translation occupies offsets 3, 7, 11. */
   transforms: Float32Array;
@@ -31,6 +33,7 @@ export interface ScatterBounds { min: [number, number, number]; max: [number, nu
 export interface ScatterCluster { mesh: ScatterMesh; instanceIndices: number[]; bounds: ScatterBounds; center: [number, number, number]; radius: number }
 export interface ScatterBatchSnapshot {
   materialIndex?: number;
+  castsShadow?: boolean;
   levels: ScatterLevel[]; transforms: Float32Array; name: string;
   color: [number, number, number, number]; maxDrawDistance: number | null;
   wind: ScatterWindSnapshot; hlod: Required<ScatterHlodPolicy> | null;

@@ -67,6 +67,13 @@ Disabled wind, zero amplitude, and rigidity 1 with zero gust preserve the static
 frame. Viewers request a render after setters and retain batches, probes and
 time for their existing device-loss recovery.
 
+Set `castsShadow: true` on a `TerrainScatterBatch` or in `MeshLayer` options to
+cast into the directional shadow maps. Batches default to casting off. The maps
+use the active LODs, instance transforms and alpha coverage from the display
+draws. Lit meshes receive the casting light's shadow, and terrain with
+`material.sunVisibilityDirectOnly` applies it to direct sun. The shadow maps
+require an enabled shadow-casting directional light and enabled shadow settings.
+
 ## Bake, apply and inspect probes
 
 ```ts

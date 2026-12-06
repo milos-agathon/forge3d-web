@@ -57,9 +57,13 @@ struct VertexOutput {
 
 @vertex
 fn vs_main(input: VertexInput) -> VertexOutput {
+    return world_vertex(input, camera.view_projection);
+}
+
+fn world_vertex(input: VertexInput, view_projection: mat4x4<f32>) -> VertexOutput {
     var output: VertexOutput;
     // @compose-begin vertex-position
-output.position = camera.view_projection * vec4<f32>(input.position, 1.0);
+output.position = view_projection * vec4<f32>(input.position, 1.0);
 // @compose-end vertex-position
     output.color = input.color;
     // @compose-begin vertex-normal
@@ -111,11 +115,14 @@ fn world_shade(input: VertexOutput) -> vec4<f32> {
         input.tangent,
         view_depth,
     );
-    let alpha = input.color.a
-        * forge3d_material_alpha(input.material_index, input.uv);
+    let alpha = world_alpha(input);
     // @compose-begin shade
 return vec4<f32>(lit, alpha);
 // @compose-end shade
+}
+
+fn world_alpha(input: VertexOutput) -> f32 {
+    return input.color.a * forge3d_material_alpha(input.material_index, input.uv);
 }
 
 // #if capture

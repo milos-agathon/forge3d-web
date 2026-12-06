@@ -31,7 +31,7 @@ mod tests;
 pub(super) const SHADOW_DEPTH_KEY: &str = "shadows:depth";
 pub(super) const SHADOW_MOMENTS_KEY: &str = "shadows:moments";
 pub(super) const SHADOW_UNIFORMS_KEY: &str = "shadows:uniforms";
-const SHADOW_DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+pub(super) const SHADOW_DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const SHADOW_MOMENT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 const SHADOW_DEPTH_SHADER: &str = include_str!("shadow_depth.wgsl");
 const SHADOW_MOMENTS_SHADER: &str = include_str!("shadow_moments.wgsl");
@@ -398,6 +398,7 @@ pub(super) fn shadow_layout_entries() -> [wgpu::BindGroupLayoutEntry; 5] {
 struct ShadowDepthPipelines {
     scene: wgpu::RenderPipeline,
     terrain: wgpu::RenderPipeline,
+    depth_bias: wgpu::DepthBiasState,
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     terrain_screen: wgpu::RenderPipeline,
 }
@@ -791,6 +792,7 @@ impl ShadowResources {
             ShadowDepthPipelines {
                 scene: scene_depth_pipeline,
                 terrain: terrain_depth_pipeline,
+                depth_bias: depth_bias_state,
                 terrain_screen: terrain_screen_depth_pipeline,
             }
         });
@@ -1256,6 +1258,15 @@ pub(super) fn encode_shadow_passes(runtime: &Forge3DRuntime, encoder: &mut wgpu:
                     }
                 }
             }
+        }
+        if let Some(scatter) = &runtime.scatter {
+            scatter.draw_shadow(
+                &mut pass,
+                runtime,
+                &shadows.depth_layout,
+                &shadows.scene_depth_bind_groups[index],
+                pipelines.depth_bias,
+            );
         }
     }
     if let Some(moment_pipeline) = shadows.moment_pipeline.as_ref() {

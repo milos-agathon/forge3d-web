@@ -131,6 +131,10 @@ export class TerrainScatterBatch {
     finite(terrainContact.distance, "contact distance", Number.MIN_VALUE); finite(terrainContact.strength, "contact strength", 0, 1); finite(terrainContact.verticalWeight, "verticalWeight", 0, 1);
     this.#value = { levels, transforms, color, maxDrawDistance, hlod, terrainBlend, terrainContact, name: input.name ?? "scatter", wind: new ScatterWindSettings(input.wind).snapshot(), bounds: { min: [0, 0, 0], max: [0, 0, 0] }, clusters: [] };
     if(input.materialIndex!==undefined){finite(input.materialIndex,"materialIndex",0,255);if(!Number.isInteger(input.materialIndex))scatterInvalid("materialIndex must be integer");this.#value.materialIndex=input.materialIndex;}
+    if (input.castsShadow !== undefined) {
+      if (typeof input.castsShadow !== "boolean") scatterInvalid("castsShadow must be boolean");
+      this.#value.castsShadow = input.castsShadow;
+    }
     this.#value.bounds = mergeScatterBounds(Array.from({ length: transforms.length / 16 }, (_, id) => instanceBounds(this.#value, id)));
     this.#value.clusters = clusters(this.#value);
   }

@@ -44,6 +44,8 @@ export interface ScatterContactInput {
 export interface ScatterBatchInput {
     /** W15: index in the scene's material collection (default zero). */
     materialIndex?: number;
+    /** Opt in to casting into the directional shadow maps. Defaults to false. */
+    castsShadow?: boolean;
     levels: readonly ScatterLevel[];
     /** N row-major affine 4x4 transforms. Translation occupies offsets 3, 7, 11. */
     transforms: Float32Array;
@@ -68,6 +70,7 @@ export interface ScatterCluster {
 }
 export interface ScatterBatchSnapshot {
     materialIndex?: number;
+    castsShadow?: boolean;
     levels: ScatterLevel[];
     transforms: Float32Array;
     name: string;
