@@ -1,7 +1,19 @@
-use crate::runtime::{offline::CapturePass, terrain::DEPTH_FORMAT};
+use crate::runtime::{offline::CapturePass, shadows::SHADOW_DEPTH_FORMAT, terrain::DEPTH_FORMAT};
 const VERTEX_ATTRIBUTES: [wgpu::VertexAttribute; 8] = wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x4,2=>Float32x3,3=>Float32x2,4=>Uint32,5=>Float32x4,6=>Uint32,12=>Float32x3];
 const INSTANCE_ATTRIBUTES: [wgpu::VertexAttribute; 5] =
     wgpu::vertex_attr_array![7=>Float32x4,8=>Float32x4,9=>Float32x4,10=>Float32x4,11=>Float32x4];
+const VERTEX_BUFFERS: [wgpu::VertexBufferLayout<'static>; 2] = [
+    wgpu::VertexBufferLayout {
+        array_stride: std::mem::size_of::<super::LitVertex>() as u64,
+        step_mode: wgpu::VertexStepMode::Vertex,
+        attributes: &VERTEX_ATTRIBUTES,
+    },
+    wgpu::VertexBufferLayout {
+        array_stride: std::mem::size_of::<super::Instance>() as u64,
+        step_mode: wgpu::VertexStepMode::Instance,
+        attributes: &INSTANCE_ATTRIBUTES,
+    },
+];
 pub(super) fn camera_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("scatter-camera-layout"),
@@ -76,18 +88,7 @@ pub(super) fn create(
             module: shader,
             entry_point: Some("vs_main"),
             compilation_options: Default::default(),
-            buffers: &[
-                wgpu::VertexBufferLayout {
-                    array_stride: std::mem::size_of::<crate::runtime::scene::LitVertex>() as u64,
-                    step_mode: wgpu::VertexStepMode::Vertex,
-                    attributes: &VERTEX_ATTRIBUTES,
-                },
-                wgpu::VertexBufferLayout {
-                    array_stride: 80,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &INSTANCE_ATTRIBUTES,
-                },
-            ],
+            buffers: &VERTEX_BUFFERS,
         },
         fragment: Some(wgpu::FragmentState {
             module: shader,
@@ -105,6 +106,46 @@ pub(super) fn create(
             depth_compare: Some(wgpu::CompareFunction::LessEqual),
             stencil: Default::default(),
             bias: Default::default(),
+        }),
+        multisample: Default::default(),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+pub(super) fn create_shadow(
+    device: &wgpu::Device,
+    layouts: [&wgpu::BindGroupLayout; 4],
+    shader: &wgpu::ShaderModule,
+    bias: wgpu::DepthBiasState,
+) -> wgpu::RenderPipeline {
+    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("scatter-shadow-layout"),
+        bind_group_layouts: &layouts.map(Some),
+        immediate_size: 0,
+    });
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("scatter-shadow-depth"),
+        layout: Some(&layout),
+        vertex: wgpu::VertexState {
+            module: shader,
+            entry_point: Some("vs_scatter_shadow"),
+            compilation_options: Default::default(),
+            buffers: &VERTEX_BUFFERS,
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: shader,
+            entry_point: Some("fs_scatter_shadow"),
+            compilation_options: Default::default(),
+            targets: &[],
+        }),
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: SHADOW_DEPTH_FORMAT,
+            depth_write_enabled: Some(true),
+            depth_compare: Some(wgpu::CompareFunction::LessEqual),
+            stencil: Default::default(),
+            bias,
         }),
         multisample: Default::default(),
         multiview_mask: None,

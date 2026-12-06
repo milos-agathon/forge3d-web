@@ -49,7 +49,7 @@ const VERTEX: &str = r#"
     let tangent_raw = (matrix * vec4<f32>(input.tangent.xyz, 0.0)).xyz;
     let tangent_direction = forge3d_safe_direction(tangent_raw - scatter_normal * dot(scatter_normal, tangent_raw));
     let scatter_tangent = vec4<f32>(tangent_direction, input.tangent.w * select(1.0, -1.0, determinant < 0.0));
-    output.position = camera.view_projection * vec4<f32>(scatter_position, 1.0);
+    output.position = view_projection * vec4<f32>(scatter_position, 1.0);
 "#;
 const HELPERS: &str = r#"
 struct ScatterSettings {
@@ -96,6 +96,20 @@ fn scatter_shade(lit: vec3<f32>, initial_alpha: f32, position: vec3<f32>, normal
     }
     if (alpha <= 1e-3) { discard; }
     return vec4<f32>(shaded, alpha);
+}
+
+// The depth pipeline binds a cascade matrix in place of the IBL/shadow sampling group.
+@group(3) @binding(0) var<uniform> scatter_light_projection: mat4x4<f32>;
+
+@vertex
+fn vs_scatter_shadow(input: VertexInput) -> VertexOutput {
+    return world_vertex(input, scatter_light_projection);
+}
+
+@fragment
+fn fs_scatter_shadow(input: VertexOutput) {
+    // Apply the same material alpha and terrain coverage as the display fragment.
+    _ = scatter_shade(vec3<f32>(1.0), world_alpha(input), input.world_position, forge3d_safe_direction(input.normal));
 }
 "#;
 

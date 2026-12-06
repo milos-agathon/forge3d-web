@@ -111,6 +111,7 @@ pub(super) struct ScatterResources {
     capture_shader: wgpu::ShaderModule,
     primary: std::cell::OnceCell<wgpu::RenderPipeline>,
     surface: std::cell::OnceCell<wgpu::RenderPipeline>,
+    shadow: std::cell::RefCell<Option<(wgpu::DepthBiasState, wgpu::RenderPipeline)>>,
     pub stats: ScatterStats,
     pub memory: MemoryReport,
 }

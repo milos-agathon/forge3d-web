@@ -1,5 +1,70 @@
 use super::*;
 
+impl Draw {
+    pub(super) fn encode(&self, pass: &mut wgpu::RenderPass<'_>) {
+        pass.set_vertex_buffer(0, self.vertex.slice(..));
+        pass.set_vertex_buffer(1, self.instances.slice(..));
+        pass.set_index_buffer(self.index.slice(..), wgpu::IndexFormat::Uint32);
+        pass.draw_indexed(0..self.index_count, 0, 0..self.count);
+    }
+}
+
+impl ScatterResources {
+    pub(in crate::runtime) fn draw_shadow(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        runtime: &Forge3DRuntime,
+        cascade_layout: &wgpu::BindGroupLayout,
+        cascade: &wgpu::BindGroup,
+        bias: wgpu::DepthBiasState,
+    ) {
+        let draws = self
+            .batches
+            .iter()
+            .filter(|batch| batch.input.casts_shadow)
+            .flat_map(|batch| {
+                batch
+                    .levels
+                    .iter()
+                    .chain(&batch.clusters)
+                    .map(|draw| (batch.input.material_index, draw))
+            })
+            .filter(|(_, draw)| draw.count != 0);
+        let mut draws = draws.peekable();
+        if draws.peek().is_none() {
+            return;
+        }
+
+        let lighting = runtime.lighting.as_ref().unwrap();
+        let textures = runtime.textures.as_ref().unwrap();
+        let mut cached = self.shadow.borrow_mut();
+        if cached
+            .as_ref()
+            .is_none_or(|(old_bias, _)| *old_bias != bias)
+        {
+            let device = &runtime.context.as_ref().unwrap().device;
+            let layouts = [
+                &self.layout,
+                &lighting.bind_group_layout,
+                &textures.bind_group_layout,
+                cascade_layout,
+            ];
+            *cached = Some((
+                bias,
+                pipeline::create_shadow(device, layouts, &self.capture_shader, bias),
+            ));
+        }
+        pass.set_pipeline(&cached.as_ref().unwrap().1);
+        pass.set_bind_group(1, &lighting.bind_group, &[]);
+        pass.set_bind_group(3, cascade, &[]);
+        for (material_index, draw) in draws {
+            pass.set_bind_group(0, &draw.group, &[]);
+            pass.set_bind_group(2, textures.bind_group_for(material_index), &[]);
+            draw.encode(pass);
+        }
+    }
+}
+
 pub(super) fn fallback(
     device: &wgpu::Device,
     format: wgpu::TextureFormat,

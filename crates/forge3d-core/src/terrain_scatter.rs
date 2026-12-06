@@ -76,6 +76,8 @@ pub struct Cluster {
 pub struct ScatterBatch {
     #[serde(default)]
     pub material_index: u32,
+    #[serde(default)]
+    pub casts_shadow: bool,
     pub levels: Vec<ScatterLevel>,
     pub transforms: Vec<f32>,
     pub color: [f32; 4],

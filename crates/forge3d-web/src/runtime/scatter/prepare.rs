@@ -42,6 +42,7 @@ impl ScatterResources {
                 pipelines(&context.device, layouts, features, format);
             self.primary.take();
             self.surface.take();
+            self.shadow.get_mut().take();
             self.features = features;
             self.format = format;
         }
@@ -219,10 +220,7 @@ impl ScatterResources {
                     &pages,
                 );
                 pass.set_bind_group(0, &binding, &[]);
-                pass.set_vertex_buffer(0, draw.vertex.slice(..));
-                pass.set_vertex_buffer(1, draw.instances.slice(..));
-                pass.set_index_buffer(draw.index.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..draw.index_count, 0, 0..draw.count);
+                draw.encode(pass);
             }
         }
     }
@@ -275,10 +273,7 @@ impl ScatterResources {
                     continue;
                 }
                 pass.set_bind_group(0, &d.group, &[]);
-                pass.set_vertex_buffer(0, d.vertex.slice(..));
-                pass.set_vertex_buffer(1, d.instances.slice(..));
-                pass.set_index_buffer(d.index.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..d.index_count, 0, 0..d.count);
+                d.encode(pass);
             }
         }
     }

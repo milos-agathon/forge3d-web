@@ -178,6 +178,7 @@ pub(crate) fn build(
         capture_shader,
         primary: Default::default(),
         surface: Default::default(),
+        shadow: Default::default(),
         stats: Default::default(),
         memory: report,
     }))
