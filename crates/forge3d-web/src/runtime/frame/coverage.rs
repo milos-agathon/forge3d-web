@@ -138,7 +138,7 @@ pub(in crate::runtime) fn encode(
     pass.set_bind_group(3, &ibl.bind_group, &[]);
     pass.set_vertex_buffer(0, terrain.vertex_buffer.slice(..));
     pass.set_index_buffer(terrain.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
-    pass.draw_indexed(0..terrain.index_count, 0, 0..1);
+    terrain.draw_mesh(&mut pass);
     drop(pass);
     targets
         .blitter

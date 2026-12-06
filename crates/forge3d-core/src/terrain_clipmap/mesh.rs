@@ -236,6 +236,247 @@ impl ClipmapMesh {
     }
 }
 
+/// Number of positions ring `r >= 1`'s hole can take relative to the ring's
+/// own center: `(c_{r-1} - c_r) / 2^r` is `-1`, `0` or `+1` on each axis.
+pub const CLIPMAP_HOLE_VARIANTS: usize = 9;
+
+/// Index of a hole offset (`hole_center` in ring cells) in the variant tables.
+pub fn hole_variant_index(hole_center: [i32; 2]) -> usize {
+    debug_assert!(hole_center.iter().all(|c| (-1..=1).contains(c)));
+    ((hole_center[0] + 1) + 3 * (hole_center[1] + 1)) as usize
+}
+
+/// Camera-independent clipmap mesh.
+///
+/// The same triangles as [`ClipmapMesh::generate`], but vertex `grid` values
+/// are relative to their ring's center (`cell * spacing`), so the buffers do
+/// not change when the camera moves. Only two things depend on the camera:
+/// the ring centers, which the vertex stage adds, and where each ring's hole
+/// sits. The hole moves by at most one cell, so the cells within two cells of
+/// it (the "band") are generated once for each of the nine hole positions,
+/// with their own vertices; every other cell is shared by all positions.
+///
+/// A frame draws indices `0..base_index_count` and, for each ring, the band
+/// range of the ring's current hole position.
+#[derive(Debug, Clone)]
+pub struct StaticClipmapMesh {
+    pub vertices: Vec<ClipmapVertex>,
+    pub indices: Vec<u32>,
+    /// Center block, the hole-independent part of every ring, and the skirts.
+    pub base_index_count: u32,
+    pub base_vertex_count: u32,
+    /// Per ring and hole variant: `(index_start, index_count)`. Ring 0's hole
+    /// is the center block and never moves, so its counts are zero.
+    pub bands: Vec<[(u32, u32); CLIPMAP_HOLE_VARIANTS]>,
+    /// Vertices of one band variant, per ring (equal for all nine variants).
+    pub band_vertex_counts: Vec<u32>,
+    /// Vertices of [`ClipmapMesh::generate`] for this config. The band's
+    /// outer edge repeats base vertices, so this is below
+    /// [`Self::drawn_vertex_count`].
+    pub logical_vertex_count: u32,
+}
+
+impl StaticClipmapMesh {
+    pub fn generate(config: &ClipmapConfig) -> StaticClipmapMesh {
+        let n = config.ring_count as usize;
+        let hc = config.center_half_units();
+        let mut vertices: Vec<ClipmapVertex> = Vec::new();
+        let mut indices: Vec<u32> = Vec::new();
+
+        // Center block, as in `ClipmapMesh::generate`, around (0, 0).
+        for dz in -hc..=hc {
+            for dx in -hc..=hc {
+                vertices.push(ClipmapVertex {
+                    grid: [dx, dz],
+                    ring: 0,
+                    morph: 0.0,
+                    flags: 0,
+                });
+            }
+        }
+        let stride = (2 * hc + 1) as u32;
+        for cz in 0..(2 * hc) {
+            for cx in 0..(2 * hc) {
+                let i0 = cz as u32 * stride + cx as u32;
+                let i1 = i0 + 1;
+                let i2 = i0 + stride;
+                let i3 = i2 + 1;
+                indices.extend_from_slice(&[i0, i1, i2, i1, i3, i2]);
+            }
+        }
+
+        // Hole-independent part of each ring, then its outer stitch/frame.
+        let mut outer_loops: Vec<Vec<u32>> = Vec::with_capacity(n);
+        for r in 0..n {
+            let m = config.ring_outer_half_cells(r as u32);
+            let hole_half = config.ring_hole_half_cells(r as u32);
+            // Ring 0 skips its (fixed) hole; other rings skip the whole band.
+            let skip_half = if r == 0 {
+                hole_half
+            } else {
+                band_half(hole_half)
+            };
+            let mut ring = RingBuilder {
+                vmap: HashMap::new(),
+                center: [0, 0],
+                spacing: 1i32 << r,
+                ring: r as u32,
+                hole_center: [0, 0],
+                hole_half,
+                outer_half: m,
+                morph_range: config.morph_range,
+            };
+            for cz in (-m + 1)..=(m - 2) {
+                for cx in (-m + 1)..=(m - 2) {
+                    if cx >= -skip_half && cx < skip_half && cz >= -skip_half && cz < skip_half {
+                        continue;
+                    }
+                    ring.cell(&mut vertices, &mut indices, cx, cz);
+                }
+            }
+            let loop_indices = if r + 1 < n {
+                let inner_idx: Vec<u32> = square_loop(m - 1, 1)
+                    .iter()
+                    .map(|&cell| ring.vertex(&mut vertices, cell, 0))
+                    .collect();
+                let outer_idx: Vec<u32> = square_loop(m, 2)
+                    .iter()
+                    .map(|&cell| ring.vertex(&mut vertices, cell, CLIPMAP_FLAG_COARSE_BOUNDARY))
+                    .collect();
+                zipper_stitch(&mut indices, &inner_idx, &outer_idx);
+                outer_idx
+            } else {
+                for cz in -m..m {
+                    for cx in -m..m {
+                        if cx == -m || cx == m - 1 || cz == -m || cz == m - 1 {
+                            ring.cell(&mut vertices, &mut indices, cx, cz);
+                        }
+                    }
+                }
+                square_loop(m, 1)
+                    .iter()
+                    .map(|&cell| ring.vertex(&mut vertices, cell, 0))
+                    .collect()
+            };
+            outer_loops.push(loop_indices);
+        }
+
+        // Skirts, as in `ClipmapMesh::generate`.
+        for loop_idx in &outer_loops {
+            let base = vertices.len() as u32;
+            for &vi in loop_idx {
+                let v = vertices[vi as usize];
+                vertices.push(ClipmapVertex {
+                    morph: -1.0,
+                    flags: v.flags | CLIPMAP_FLAG_SKIRT,
+                    ..v
+                });
+            }
+            let len = loop_idx.len();
+            for k in 0..len {
+                let a = loop_idx[k];
+                let b = loop_idx[(k + 1) % len];
+                let sa = base + k as u32;
+                let sb = base + ((k + 1) % len) as u32;
+                indices.extend_from_slice(&[a, b, sa, b, sb, sa]);
+            }
+        }
+        let base_index_count = indices.len() as u32;
+        let base_vertex_count = vertices.len() as u32;
+
+        // The band of each ring, once per hole position. A band has its own
+        // vertices: those on its outer edge repeat base vertices with equal
+        // attributes, those on the hole edge carry the inner-boundary flag.
+        let mut bands = vec![[(0u32, 0u32); CLIPMAP_HOLE_VARIANTS]; n];
+        let mut band_vertex_counts = vec![0u32; n];
+        let mut repeated_vertices = 0u32;
+        for r in 1..n {
+            let hole_half = config.ring_hole_half_cells(r as u32);
+            let b = band_half(hole_half);
+            // The hole never reaches the band's outer edge, so every band
+            // holds all `8 * b` lattice points of that edge, and each one
+            // repeats a vertex of the shared mesh.
+            repeated_vertices += 8 * b as u32;
+            for hz in -1..=1 {
+                for hx in -1..=1 {
+                    let index_start = indices.len() as u32;
+                    let vertex_start = vertices.len() as u32;
+                    let mut ring = RingBuilder {
+                        vmap: HashMap::new(),
+                        center: [0, 0],
+                        spacing: 1i32 << r,
+                        ring: r as u32,
+                        hole_center: [hx, hz],
+                        hole_half,
+                        outer_half: config.ring_outer_half_cells(r as u32),
+                        morph_range: config.morph_range,
+                    };
+                    for cz in -b..b {
+                        for cx in -b..b {
+                            if cx >= hx - hole_half
+                                && cx < hx + hole_half
+                                && cz >= hz - hole_half
+                                && cz < hz + hole_half
+                            {
+                                continue;
+                            }
+                            ring.cell(&mut vertices, &mut indices, cx, cz);
+                        }
+                    }
+                    bands[r][hole_variant_index([hx, hz])] =
+                        (index_start, indices.len() as u32 - index_start);
+                    band_vertex_counts[r] = vertices.len() as u32 - vertex_start;
+                }
+            }
+        }
+
+        let logical_vertex_count =
+            base_vertex_count + band_vertex_counts.iter().sum::<u32>() - repeated_vertices;
+        StaticClipmapMesh {
+            vertices,
+            indices,
+            base_index_count,
+            base_vertex_count,
+            bands,
+            band_vertex_counts,
+            logical_vertex_count,
+        }
+    }
+
+    /// Index ranges a frame draws for `layout`: the base range, then one band
+    /// per ring.
+    pub fn draw_ranges(&self, layout: &ClipmapLayout) -> Vec<(u32, u32)> {
+        let mut ranges = vec![(0, self.base_index_count)];
+        for (ring, variants) in self.bands.iter().enumerate().skip(1) {
+            let range = variants[hole_variant_index(layout.hole_center_cells(ring as u32))];
+            if range.1 > 0 {
+                ranges.push(range);
+            }
+        }
+        ranges
+    }
+
+    /// Indices drawn per frame (the same for every layout).
+    pub fn drawn_index_count(&self) -> u32 {
+        self.base_index_count + self.bands.iter().map(|variants| variants[0].1).sum::<u32>()
+    }
+
+    /// Vertices the frame's index ranges address, including the copies of
+    /// base vertices on each band's outer edge. The same for every layout.
+    pub fn drawn_vertex_count(&self) -> u32 {
+        self.base_vertex_count + self.band_vertex_counts.iter().sum::<u32>()
+    }
+}
+
+/// Half extent, in ring cells, of the square of cells whose triangles or
+/// vertex attributes depend on the hole position. The hole reaches
+/// `hole_half + 1` and its edge vertices are shared with one more cell.
+/// Ring width is at least 4 cells (`ring_resolution >= 4`), so the band stays
+/// inside the ring's interior cells.
+fn band_half(hole_half: i32) -> i32 {
+    hole_half + 2
+}
+
 /// Per-ring vertex dedupe + cell emission.
 struct RingBuilder {
     vmap: HashMap<(i32, i32), u32>,

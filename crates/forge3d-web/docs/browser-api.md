@@ -750,7 +750,14 @@ committed geometry: `vertexCount`, `indexCount`, `triangleCount` (always
 equal to `triangleBudget` and camera-invariant), `fullResolutionTriangles`,
 `triangleReductionPercent`, ring `centers`, and `shadowCasterResolution`
 — clipmap terrains cast shadows through a coarse proxy caster rather than
-the full ring mesh. The free functions
+the full ring mesh. Moving the camera snaps the ring centers and selects
+a prebuilt hole band; it does not rebuild the mesh. `vertexCount` is the
+vertex count of the drawn mesh, the same count `generateClipmapMesh`
+returns for that config. The GPU buffers also store the other hole
+positions and repeat vertices on each band's outer edge, so they are
+longer than `vertexCount` and `indexCount`. A clipmap color pass draws
+the shared mesh once and then one band for every ring after ring 0, and
+`getRenderStats().drawCalls` includes those draws. The free functions
 `generateClipmapMesh(config, center, terrainExtent)` and
 `calculateTriangleReduction(full, clipmap)` expose the same mesh and
 reduction math off-GPU, and `selectLodTilesReference(input)` is the CPU
@@ -987,9 +994,12 @@ network bytes.
 existing categories: `textures` holds the streamed height atlas + page
 table (`terrain:height-stream`), the overlay composite array
 (`terrain:overlays`) and the VT atlas, page table and feedback ring
-(`terrain:vt`); `buffers` holds the clipmap mesh, geometry uniform and
-shadow proxy (`terrain:clipmap`) and the GPU LOD-selection buffers
-(`terrain:lod-select`). The streaming charge is the whole allocated
+(`terrain:vt`); `buffers` holds the clipmap vertex and index buffers,
+the geometry uniform and the shadow proxy (`terrain:clipmap`) and the
+GPU LOD-selection buffers (`terrain:lod-select`). The clipmap buffers
+store every hole position, so that entry is larger than the mesh
+`getTerrainGeometryReport()` describes, and the geometry uniform is
+400 bytes. The streaming charge is the whole allocated
 `slotsPerRow × rows` atlas. A terrain commit sizes all of these from the
 validated inputs and admits them together before anything is allocated:
 over budget it throws `RESOURCE_LIMIT_EXCEEDED` and leaves the ledger and

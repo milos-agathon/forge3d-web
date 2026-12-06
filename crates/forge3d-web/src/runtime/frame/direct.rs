@@ -82,7 +82,7 @@ pub(in crate::runtime) fn encode_scene_render_pass(
                 // Screen mode: fullscreen triangle generated from vertex_index.
                 render_pass.draw(0..3, 0..1);
             } else {
-                render_pass.draw_indexed(0..terrain.index_count, 0, 0..1);
+                terrain.draw_mesh(&mut render_pass);
             }
         }
         if let Some(scene) = runtime.scene.as_ref() {

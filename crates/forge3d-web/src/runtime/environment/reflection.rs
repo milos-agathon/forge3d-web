@@ -291,7 +291,7 @@ impl ReflectionTargets {
                 if t.render_mode == 1 {
                     pass.draw(0..3, 0..1);
                 } else {
-                    pass.draw_indexed(0..t.index_count, 0, 0..1);
+                    t.draw_mesh(&mut pass);
                 }
             }
             if let (Some(scene), Some(group)) = (runtime.scene.as_ref(), scene_group.as_ref()) {
