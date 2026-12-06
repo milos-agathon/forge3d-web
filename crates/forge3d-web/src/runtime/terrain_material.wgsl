@@ -1113,11 +1113,20 @@ fn tm_shade(surface: TmSurface) -> TerrainSample {
 
     // Terrain land composition (P2-S4 structure).
     let shadow_clamped = max(surface.shadow_factor, 0.30);
+    // #if tm_sun_visibility_direct_only
+    let combined_shadow = shadow_clamped;
+    // #else
     let sun_vis = max(analysis_sample(surface.uv, 2u), 0.30);
     let combined_shadow = shadow_clamped * sun_vis;
+    // #endif
     var ao_clamped = max(analysis_sample(surface.uv, 1u), 0.65);
     ao_clamped = ao_clamped * max(occlusion, 0.65);
     let ao_shadow_factor = ao_clamped * combined_shadow;
+    // #if tm_sun_visibility_direct_only
+    let direct_shadow_factor = ao_shadow_factor * analysis_shade(surface.uv, 2u);
+    // #else
+    let direct_shadow_factor = ao_shadow_factor;
+    // #endif
 
     let n_dot_l = max(dot(surface.shading_normal, surface.light_dir), 0.0);
     // #if probes
@@ -1142,7 +1151,7 @@ fn tm_shade(surface: TmSurface) -> TerrainSample {
     // #else
     let sun_radiance = vec3<f32>(surface.sun_intensity);
     // #endif
-    let lambert_sun = (1.0 / FORGE3D_PI) * n_dot_l * sun_radiance * ao_shadow_factor;
+    let lambert_sun = (1.0 / FORGE3D_PI) * n_dot_l * sun_radiance * direct_shadow_factor;
     let shaded_land = albedo * (1.0 - metallic) * (lambert_sun + diffuse_ibl);
     // #else
     let ambient_interp = mix(0.32, 0.10, n_dot_l);
@@ -1185,7 +1194,7 @@ fn tm_shade(surface: TmSurface) -> TerrainSample {
     let ibl_term = ibl_diffuse_factor * TM_AMBIENT_FLOOR * 0.35;
     let lighting_factor = diffuse_lit + ibl_term;
     // #if tm_directional_light_color
-    let direct_light = (0.36 - 0.10) * n_dot_l * surface.sun_radiance * ao_shadow_factor;
+    let direct_light = (0.36 - 0.10) * n_dot_l * surface.sun_radiance * direct_shadow_factor;
     let lit_albedo = albedo * (vec3<f32>(lighting_factor) + direct_light);
     // #else
     let lit_albedo = albedo * lighting_factor;

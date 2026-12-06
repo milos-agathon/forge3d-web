@@ -5985,7 +5985,7 @@
     },
     {
       "path": "crates/forge3d-web/tests/unit/terrain-material.test.ts",
-      "sha256": "9bc1cc4848fda75ab183177921aeaffa2bb43c8f6b0618bc29dc7d63a1321903",
+      "sha256": "21796eb7302c318ada34f5f8fff1b0a2cc417d72d05d87a3ba0f0bb303734e01",
       "declarations": [
         "resolve to the native settings with every feature off",
         "returns an independent snapshot on every call",

@@ -1883,7 +1883,7 @@
     },
     {
       "path": "crates/forge3d-web/docs/evidence-sources/provenance.json",
-      "sha256": "9c4bb66c32418001988702df32465e348ea67bc80221d91ba23a4bac391501f4",
+      "sha256": "8fc59609b53ac5eab95f52772815f9f8403e51d5af93cae200fe6ac99e160f33",
       "bytes": 27133,
       "hashMode": "utf8-lf",
       "role": "evidence-source-snapshot",
@@ -1907,7 +1907,7 @@
       "provenance": [
         "scripts/w23-coverage.mjs",
         "scripts/w23-catalog.mjs",
-        "git:840fa2689f5da9280ac81fd4a953ad2d1e2e3602:crates/forge3d-web/docs/evidence-sources/provenance.json"
+        "git:d6459a26f04c637909360a0351c7ed98d6e0b84a:crates/forge3d-web/docs/evidence-sources/provenance.json"
       ]
     },
     {
@@ -3312,8 +3312,8 @@
     },
     {
       "path": "crates/forge3d-web/docs/evidence-sources/tests/unit/terrain-material.test.ts.txt",
-      "sha256": "9bc1cc4848fda75ab183177921aeaffa2bb43c8f6b0618bc29dc7d63a1321903",
-      "bytes": 7854,
+      "sha256": "21796eb7302c318ada34f5f8fff1b0a2cc417d72d05d87a3ba0f0bb303734e01",
+      "bytes": 8108,
       "hashMode": "utf8-lf",
       "role": "evidence-source-snapshot",
       "origin": "browser-owned-see-provenance",
@@ -3323,7 +3323,7 @@
         "inputs": [
           {
             "path": "crates/forge3d-web/tests/unit/terrain-material.test.ts",
-            "sha256": "9bc1cc4848fda75ab183177921aeaffa2bb43c8f6b0618bc29dc7d63a1321903",
+            "sha256": "21796eb7302c318ada34f5f8fff1b0a2cc417d72d05d87a3ba0f0bb303734e01",
             "hashMode": "utf8-lf"
           }
         ],
@@ -3332,7 +3332,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/terrain-material.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/terrain-material.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/terrain-material.test.ts.txt"
       ]
     },
     {
@@ -6669,7 +6669,7 @@
         "inputs": [
           {
             "path": "crates/forge3d-web/types/index.d.ts",
-            "sha256": "e2bc5f45a66dd7c60392101dccc2904a9cfb727e33c7bc5c0a707c4f56277a36",
+            "sha256": "38ae49613098a4235a9011026a38a09d510fac0221cf0b6b1f0c6065b48150e1",
             "hashMode": "utf8-lf"
           },
           {
