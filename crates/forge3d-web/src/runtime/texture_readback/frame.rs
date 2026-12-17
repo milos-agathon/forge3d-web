@@ -153,7 +153,7 @@ async fn capture_frame_rgba(
         context,
         encoder,
         crate::runtime::frame::Mode::Readback,
-    );
+    )?;
     if let Some(error) = validation_scope.pop().await {
         return Err(WebError::new(
             Forge3DErrorCode::InternalError,

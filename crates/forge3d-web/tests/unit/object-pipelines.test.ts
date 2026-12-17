@@ -6,6 +6,7 @@ function facade(prepareObjectPipelines: () => unknown) {
   const runtime = Reflect.construct(Forge3DRuntime, [{
     width: 10, height: 10, clearColor: () => [0, 0, 0, 1],
     getCapabilities: () => ({ deviceState: "ready" }), prepareObjectPipelines, render,
+    readRgba: async () => { throw { code: "INVALID_INPUT", message: "opaque", details: { reason: "pending" } }; },
     screenshot: async () => new Blob(), beginOffline: () => {}, endOffline: () => {},
   }]) as Forge3DRuntime;
   return { runtime, render };
@@ -32,14 +33,25 @@ it("keeps preparation out of capture and offline leases", async () => {
   const prepare = vi.fn(() => ({ generation: 1, pending: 0, ready: Promise.resolve() }));
   const { runtime } = facade(prepare);
   const capture = runtime.screenshot();
-  expect(() => runtime.prepareObjectPipelines()).toThrow(Forge3DError);
+  expect(() => runtime.prepareObjectPipelines()).toThrow(expect.objectContaining({
+    code: "INVALID_INPUT", details: { reason: "during_capture" },
+  }));
   await capture;
   runtime.beginOfflineAccumulation();
-  expect(() => runtime.prepareObjectPipelines()).toThrow(Forge3DError);
+  expect(() => runtime.prepareObjectPipelines()).toThrow(expect.objectContaining({
+    code: "INVALID_INPUT", details: { reason: "during_capture" },
+  }));
   runtime.endOfflineAccumulation();
   expect(prepare).not.toHaveBeenCalled();
   await runtime.prepareObjectPipelines().ready;
   expect(prepare).toHaveBeenCalledOnce();
+});
+
+it("preserves the pending reason on readback", async () => {
+  const { runtime } = facade(vi.fn());
+  await expect(runtime.readRgba()).rejects.toMatchObject({
+    code: "INVALID_INPUT", details: { reason: "pending" },
+  });
 });
 
 it("normalizes synchronous preparation errors", () => {
@@ -51,5 +63,7 @@ it("normalizes rejected readiness", async () => {
   const { runtime } = facade(() => ({
     generation: 1, pending: 1, ready: Promise.reject(new Error("compiler")),
   }));
-  await expect(runtime.prepareObjectPipelines().ready).rejects.toBeInstanceOf(Forge3DError);
+  const ready = runtime.prepareObjectPipelines().ready;
+  await expect(ready).rejects.toBeInstanceOf(Forge3DError);
+  await expect(ready).rejects.toMatchObject({ details: { reason: "failed" } });
 });

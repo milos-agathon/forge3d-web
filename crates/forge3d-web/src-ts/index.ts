@@ -3180,20 +3180,24 @@ export class Forge3DRuntime {
     return this.#operations.capture('screenshot',()=>this.#inner.screenshot());
   }
   /**
-   * Throws Forge3DError during capture or offline accumulation. If a readback
-   * rejects because pipelines are pending, await readiness, reapply the intended
-   * state and revalidate the scene and pipeline readiness before reading again.
+   * Retry a readback only for Forge3DError.details.reason === "pending".
+   * Await ready, reapply the intended state, then revalidate scene identity and
+   * pipeline readiness. Do not retry "failed" (including ready rejection),
+   * "missing_during_encoding" or "during_capture" (also offline accumulation).
    */
   prepareObjectPipelines(): ObjectPipelinePreparation {
     this.#assertNotDisposed();
     this.#operations.assertDisplay();
     if (!this.#inner.prepareObjectPipelines) throw new Forge3DError("UNSUPPORTED_FEATURE", "Object pipeline preparation unavailable");
     if (this.#captureInFlight()) {
-      throw new Forge3DError("INVALID_INPUT", "Cannot prepare object pipelines during capture");
+      throw new Forge3DError("INVALID_INPUT", "Cannot prepare object pipelines during capture", { reason: "during_capture" });
     }
     try {
       const job = this.#inner.prepareObjectPipelines();
-      return { ...job, ready: job.ready.catch(error => { throw Forge3DError.from(error); }) };
+      return { ...job, ready: job.ready.catch(error => {
+        const failure = Forge3DError.from(error);
+        throw new Forge3DError(failure.code, failure.message, { reason: "failed", cause: failure.details });
+      }) };
     } catch (error) {
       throw Forge3DError.from(error);
     }

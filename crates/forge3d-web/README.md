@@ -241,10 +241,12 @@ and error codes.
 `runtime.prepareObjectPipelines()` reports the current pipeline key set and a
 `ready` promise. Its `generation` counts changes to that key set. Different scenes
 can share the same keys, so pair the generation with your own scene identity.
-Preparation throws `Forge3DError` during capture or offline accumulation.
-If a readback rejects because pipelines are pending, await readiness, reapply
-the intended state and revalidate both the scene identity and pipeline readiness
-before reading again.
+Retry a readback only when `Forge3DError.details.reason` is `"pending"`.
+Await `ready`, reapply the intended state and revalidate both scene identity
+and pipeline readiness before reading again. Stop on `"failed"` (including a
+rejected `ready`), `"missing_during_encoding"` (a required pipeline was absent)
+or `"during_capture"` (capture or offline accumulation owns the runtime).
+Error codes alone do not distinguish these cases.
 
 ## Current Surface And Parity Gaps
 

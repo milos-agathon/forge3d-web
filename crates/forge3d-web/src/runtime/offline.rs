@@ -409,7 +409,7 @@ pub(crate) fn ensure_no_offline(runtime: &Forge3DRuntime) -> Result<(), WebError
         return Err(WebError::new(
             Forge3DErrorCode::InvalidInput,
             "An offline accumulation session is active; end it before mutating or reading the display frame",
-        ));
+        ).with_reason("during_capture"));
     }
     Ok(())
 }
@@ -648,7 +648,7 @@ fn create_session(
             height,
         );
     }
-    super::frame::submit(runtime, context, encoder, Mode::Offline);
+    super::frame::submit(runtime, context, encoder, Mode::Offline)?;
     Ok(session)
 }
 
@@ -786,7 +786,7 @@ async fn accumulate_samples(
             session.width,
             session.height,
         );
-        super::frame::submit(runtime, &context, encoder, Mode::Offline);
+        super::frame::submit(runtime, &context, encoder, Mode::Offline)?;
         session.total_samples += 1;
     }
     wait_for_queue(&context).await?;

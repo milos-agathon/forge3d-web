@@ -123,15 +123,18 @@ pub(in crate::runtime) struct Preparation {
 impl Preparation {
     pub(in crate::runtime) fn usable(&self) -> Result<bool, WebError> {
         if self.failure.is_some() {
-            return Err(invalid("Object pipeline compilation failed"));
+            return Err(invalid("Object pipeline compilation failed").with_reason("failed"));
         }
         Ok(self.pending.is_empty())
     }
     pub(in crate::runtime) fn require(&self) -> Result<(), WebError> {
-        if self.usable()? {
+        Self::require_usable(self.usable()?)
+    }
+    fn require_usable(usable: bool) -> Result<(), WebError> {
+        if usable {
             Ok(())
         } else {
-            Err(invalid("Object pipelines pending"))
+            Err(invalid("Object pipelines pending").with_reason("pending"))
         }
     }
     pub(in crate::runtime) fn js(self) -> Result<JsValue, JsValue> {
@@ -251,9 +254,14 @@ impl Cache {
     }
     // Pass encoders cannot submit independently. Discard the entire frame on
     // an unexpected miss, including offline samples and readback frames.
+    pub(in crate::runtime) fn begin_encoding(&self) {
+        self.encoding_miss.set(false);
+    }
+
     pub(in crate::runtime) fn check_encoding(&self) -> Result<(), WebError> {
-        if self.encoding_miss.replace(false) {
-            return Err(invalid("Object pipeline missing during encoding"));
+        if self.encoding_miss.get() {
+            return Err(invalid("Object pipeline missing during encoding")
+                .with_reason("missing_during_encoding"));
         }
         Ok(())
     }
@@ -583,6 +591,35 @@ mod tests {
     }
 
     #[test]
+    fn abandoned_miss_does_not_poison_next_encode() {
+        let cache = Cache::default();
+        cache.begin_encoding();
+        assert!(cache.pipeline(Key::Mip(Format::Rgba16Float)).is_none());
+        // Early error before the usual end-of-frame check.
+        cache.begin_encoding();
+        cache.check_encoding().unwrap();
+    }
+
+    #[test]
+    fn missing_pipeline_reports_encoding_reason() {
+        let cache = Cache::default();
+        cache.begin_encoding();
+        assert!(cache.pipeline(Key::Mip(Format::Rgba16Float)).is_none());
+        assert_eq!(
+            cache.check_encoding().unwrap_err().reason,
+            Some("missing_during_encoding")
+        );
+    }
+
+    #[test]
+    fn pending_readback_can_be_retried() {
+        assert_eq!(
+            Preparation::require_usable(false).unwrap_err().reason,
+            Some("pending")
+        );
+    }
+
+    #[test]
     fn failed_frame_never_submits() {
         let state = Preparation {
             generation: 1,
@@ -590,6 +627,6 @@ mod tests {
             failure: Some(std::rc::Weak::new()),
         };
         assert!(state.usable().is_err());
-        assert!(state.require().is_err());
+        assert_eq!(state.require().unwrap_err().reason, Some("failed"));
     }
 }

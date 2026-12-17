@@ -56,7 +56,7 @@ pub(super) fn render_runtime(runtime: &mut Forge3DRuntime) -> Result<bool, WebEr
         ring.resolve_into(&mut encoder, slot);
     }
 
-    super::frame::submit(runtime, &context, encoder, super::frame::Mode::Display);
+    super::frame::submit(runtime, &context, encoder, super::frame::Mode::Display)?;
     if let (Some(ring), Some(slot)) = (runtime.query_ring.as_mut(), timestamp_slot) {
         ring.begin_map(slot);
     }
@@ -139,6 +139,7 @@ trait SurfaceAcquisition {
     fn check_health(&mut self) -> Result<(), WebError>;
     fn acquire(&mut self) -> Result<SurfaceAcquireStatus<Self::Frame>, WebError>;
     fn pipelines_usable(&self) -> Result<bool, WebError>;
+    fn format(&self) -> Option<wgpu::TextureFormat>;
     fn reconfigure(&mut self) -> Result<(), WebError>;
     fn recreate(&mut self) -> Result<(), WebError>;
 }
@@ -187,6 +188,13 @@ impl SurfaceAcquisition for RuntimeSurfaceAcquisition<'_> {
             .usable()
     }
 
+    fn format(&self) -> Option<wgpu::TextureFormat> {
+        self.runtime
+            .surface_state
+            .as_ref()
+            .map(|state| state.config.format)
+    }
+
     fn reconfigure(&mut self) -> Result<(), WebError> {
         reconfigure_surface(self.runtime)
     }
@@ -200,28 +208,25 @@ fn drive_surface_acquisition<A: SurfaceAcquisition>(
     acquisition: &mut A,
 ) -> Result<Option<A::Frame>, WebError> {
     acquisition.check_health()?;
-    let first = acquisition.acquire()?;
-    let frame = match first {
-        SurfaceAcquireStatus::Success(frame) | SurfaceAcquireStatus::Suboptimal(frame) => {
-            Ok(Some(frame))
-        }
-        SurfaceAcquireStatus::Timeout | SurfaceAcquireStatus::Occluded => Ok(None),
-        SurfaceAcquireStatus::Validation => validation_error(acquisition),
-        SurfaceAcquireStatus::Outdated => {
-            acquisition.reconfigure()?;
-            retry_surface_acquisition(acquisition)
-        }
-        SurfaceAcquireStatus::Lost => {
-            acquisition.recreate()?;
-            retry_surface_acquisition(acquisition)
-        }
-    }?;
-    // Recovery may have replaced the surface format and its dependent targets.
-    // Plan only once we know which frame we would actually encode.
-    if frame.is_some() && !acquisition.pipelines_usable()? {
+    // WebGPU presents an acquired canvas texture even if we skip drawing.
+    if !acquisition.pipelines_usable()? {
         return Ok(None);
     }
-    Ok(frame)
+    let prepared_format = acquisition.format();
+    match acquisition.acquire()? {
+        SurfaceAcquireStatus::Success(frame) | SurfaceAcquireStatus::Suboptimal(frame) => {
+            return Ok(Some(frame));
+        }
+        SurfaceAcquireStatus::Timeout | SurfaceAcquireStatus::Occluded => return Ok(None),
+        SurfaceAcquireStatus::Validation => return validation_error(acquisition),
+        SurfaceAcquireStatus::Outdated => acquisition.reconfigure()?,
+        SurfaceAcquireStatus::Lost => acquisition.recreate()?,
+    }
+    // Scatter was prepared for the original format. Rebuild it on the next render.
+    if acquisition.format() != prepared_format || !acquisition.pipelines_usable()? {
+        return Ok(None);
+    }
+    retry_surface_acquisition(acquisition)
 }
 
 fn retry_surface_acquisition<A: SurfaceAcquisition>(
@@ -403,6 +408,8 @@ mod tests {
     struct FakeAcquisition {
         statuses: VecDeque<SurfaceAcquireStatus<&'static str>>,
         health: VecDeque<Result<(), super::WebError>>,
+        pending: bool,
+        change_format: bool,
         format_ready: bool,
         actions: Vec<&'static str>,
         recovery_error: Option<super::WebError>,
@@ -413,6 +420,8 @@ mod tests {
             Self {
                 statuses: statuses.into_iter().collect(),
                 health: VecDeque::new(),
+                pending: false,
+                change_format: false,
                 format_ready: true,
                 actions: Vec::new(),
                 recovery_error: None,
@@ -424,7 +433,17 @@ mod tests {
         type Frame = &'static str;
 
         fn pipelines_usable(&self) -> Result<bool, super::WebError> {
-            Ok(!self.actions.contains(&"recreate") || self.format_ready)
+            Ok(!self.pending && (!self.actions.contains(&"recreate") || self.format_ready))
+        }
+
+        fn format(&self) -> Option<wgpu::TextureFormat> {
+            Some(
+                if self.change_format && self.actions.contains(&"recreate") {
+                    wgpu::TextureFormat::Bgra8Unorm
+                } else {
+                    wgpu::TextureFormat::Rgba8Unorm
+                },
+            )
         }
 
         fn check_health(&mut self) -> Result<(), super::WebError> {
@@ -455,10 +474,33 @@ mod tests {
     }
 
     #[test]
+    fn pending_pipelines_leave_canvas_unacquired() {
+        let mut a = FakeAcquisition::new([SurfaceAcquireStatus::Success("unused")]);
+        a.pending = true;
+        let frame = drive_surface_acquisition(&mut a).unwrap();
+        assert!(!a.actions.contains(&"acquire"));
+        assert!(frame.is_none());
+    }
+
+    #[test]
+    fn format_change_declines_even_with_cached_pipelines() {
+        let mut a = FakeAcquisition::new([
+            SurfaceAcquireStatus::Lost,
+            SurfaceAcquireStatus::Success("new format"),
+        ]);
+        a.change_format = true;
+        assert!(drive_surface_acquisition(&mut a).unwrap().is_none());
+        assert_eq!(a.actions, ["health", "acquire", "recreate"]);
+        assert_eq!(
+            drive_surface_acquisition(&mut a).unwrap(),
+            Some("new format")
+        );
+    }
+
+    #[test]
     fn lost_surface_declines_frame_until_replacement_format_is_ready() {
         let mut acquisition = FakeAcquisition::new([
             SurfaceAcquireStatus::Lost,
-            SurfaceAcquireStatus::Success("new format"),
             SurfaceAcquireStatus::Success("retry"),
         ]);
         acquisition.format_ready = false;

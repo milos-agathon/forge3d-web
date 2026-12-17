@@ -12,7 +12,7 @@ export class RuntimeOperations {
   get offline(){return this.#offline;}
   get capturing(){return this.#capture!==undefined;}
   assertLive():void{if(this.#disposed)throw new Forge3DError('RUNTIME_DISPOSED','Runtime is disposed');}
-  assertDisplay():void{if(this.#offline)throw new Forge3DError('INVALID_INPUT','An offline accumulation session is active; end it before reading the display frame');}
+  assertDisplay():void{if(this.#offline)throw new Forge3DError('INVALID_INPUT','An offline accumulation session is active; end it before reading the display frame',{reason:'during_capture'});}
   async waitForCapture():Promise<void>{while(this.#capture){await this.#capture.promise.catch(()=>{});this.assertLive();}}
   async capture<T>(kind:CaptureKind,operation:()=>Promise<T>):Promise<T>{
     this.assertLive();if(kind!=='exclusive')this.assertDisplay();

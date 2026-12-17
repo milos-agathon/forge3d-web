@@ -2946,9 +2946,10 @@ export declare class Forge3DSession {
  */
 export declare class Forge3DRuntime {
   /**
-   * Throws Forge3DError during capture or offline accumulation. If a readback
-   * rejects because pipelines are pending, await readiness, reapply the intended
-   * state and revalidate the scene and pipeline readiness before reading again.
+   * Retry a readback only for Forge3DError.details.reason === "pending".
+   * Await ready, reapply the intended state, then revalidate scene identity and
+   * pipeline readiness. Do not retry "failed" (including ready rejection),
+   * "missing_during_encoding" or "during_capture" (also offline accumulation).
    */
   prepareObjectPipelines(): ObjectPipelinePreparation;
   setVectorLayers(input:VectorLayers|VectorSnapshot|null,terrain?:TerrainHeightmapInput|TerrainDataset):void|Promise<void>;

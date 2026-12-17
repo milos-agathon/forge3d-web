@@ -85,7 +85,9 @@ async fn capture(runtime: &mut Forge3DRuntime, context: &GpuContext) -> Result<V
         // This unjittered reference reads geometric depth only. Its terrain
         // entry point omits lighting, so the canonical frame's shadow maps do
         // not need to be redrawn for this discarded color target.
+        runtime.object_pipelines.begin_encoding();
         frame.encode_reference(runtime, &mut encoder, uniform.base.view_projection);
+        runtime.object_pipelines.check_encoding()?;
         context.queue.submit(std::iter::once(encoder.finish()));
         Ok::<_, WebError>(frame)
     })();
