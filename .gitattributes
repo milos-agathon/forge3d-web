@@ -165,3 +165,11 @@ crates/forge3d-web/docs/python-api-map.md text eol=lf
 crates/forge3d-web/docs/examples.md text eol=lf
 crates/forge3d-web/docs/native-documentation.md text eol=lf
 crates/forge3d-web/docs/workflow-support.md text eol=lf
+
+# Runtime inputs are embedded verbatim. Keep pinned test fixtures above intact.
+crates/*/src/**/*.wgsl text eol=lf
+crates/*/src/**/*.rs text eol=lf
+crates/forge3d-core/src/feature-exposure.txt text eol=lf
+crates/forge3d-web/src-ts/**/*.ts text eol=lf
+crates/forge3d-web/tests/golden/w09/scatter-runtime.json text eol=lf
+vendor/wgpu/src/**/*.rs text eol=lf

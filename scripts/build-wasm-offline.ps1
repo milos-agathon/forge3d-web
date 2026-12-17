@@ -1,6 +1,7 @@
 # Run with PowerShell 7. No wasm-pack profile overrides in the crate.
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
+node "$PSScriptRoot/check-embedded-lf.mjs"
 Push-Location "$PSScriptRoot/../crates/forge3d-web"
 try {
     $target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { '../../target' }
