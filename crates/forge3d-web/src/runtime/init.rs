@@ -216,7 +216,7 @@ pub(super) async fn create_runtime_with_context(
         None
     };
 
-    Ok(Forge3DRuntime {
+    let runtime = Forge3DRuntime {
         canvas,
         gpu_runtime: Some(gpu_runtime),
         context: Some(context),
@@ -275,7 +275,11 @@ pub(super) async fn create_runtime_with_context(
         offline: None,
         offline_pipelines: None,
         vt_registry: forge3d_core::terrain_vt::VtSourceRegistry::new(),
-    })
+    };
+    if prime_terrain && runtime.transmission_preview.is_some() {
+        runtime.object_pipelines.prime_preview_resolve(&runtime);
+    }
+    Ok(runtime)
 }
 
 /// Validate terrain layouts and, for public creation, the initial pipeline.

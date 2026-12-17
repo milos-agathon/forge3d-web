@@ -117,7 +117,7 @@ pub(in crate::runtime) struct Cache {
 pub(in crate::runtime) struct Preparation {
     generation: u32,
     pending: Vec<(Promise, std::rc::Weak<ResultCell>)>,
-    failure: Option<JsValue>,
+    failure: Option<std::rc::Weak<ResultCell>>,
 }
 impl Preparation {
     pub(in crate::runtime) fn usable(&self) -> Result<bool, WebError> {
@@ -138,7 +138,12 @@ impl Preparation {
         let count = self.pending.len();
         let failed = self.failure.is_some();
         let ready = wasm_bindgen_futures::future_to_promise(async move {
-            let mut failure = self.failure;
+            let mut failure =
+                self.failure
+                    .map(|slot| match slot.upgrade().as_ref().and_then(|s| s.get()) {
+                        Some(Err(e)) => e.clone(),
+                        _ => "Object pipeline cache retired".into(),
+                    });
             for (promise, slot) in self.pending {
                 if let Err(e) = wasm_bindgen_futures::JsFuture::from(promise).await {
                     failure.get_or_insert(e);
@@ -200,8 +205,27 @@ impl Cache {
             Slot { result }
         }
     }
+    // The preview always resolves to half precision, even on a terrain-only
+    // frame. Queue this small job before uploads and object specializations
+    // can delay the first presentation. Never wait for it at device startup.
+    #[cfg(target_arch = "wasm32")]
+    pub(in crate::runtime) fn prime_preview_resolve(&self, r: &Forge3DRuntime) {
+        let key = Key::Blit(Format::Rgba16Float);
+        self.jobs
+            .borrow_mut()
+            .entry(key)
+            .or_insert_with(|| self.start(r, key, 0));
+    }
+
     pub(in crate::runtime) fn prepare(&self, r: &Forge3DRuntime) -> Result<Preparation, WebError> {
-        let keys = plan(r)?;
+        Ok(self.prepare_keys(plan(r)?, |key, index| self.start(r, key, index)))
+    }
+
+    fn prepare_keys(
+        &self,
+        keys: Vec<Key>,
+        mut start: impl FnMut(Key, usize) -> Slot,
+    ) -> Preparation {
         let mut jobs = self.jobs.borrow_mut();
         let mut state = Preparation {
             generation: self.generation.borrow_mut().select(keys.clone()),
@@ -210,10 +234,10 @@ impl Cache {
         };
         for key in keys {
             let index = jobs.len();
-            let slot = jobs.entry(key).or_insert_with(|| self.start(r, key, index));
+            let slot = jobs.entry(key).or_insert_with(|| start(key, index));
             match slot.result.get() {
                 Some(Ok(_)) => {}
-                Some(Err(e)) => state.failure = Some(e.clone()),
+                Some(Err(_)) => state.failure = Some(Rc::downgrade(&slot.result)),
                 #[cfg(target_arch = "wasm32")]
                 None => state
                     .pending
@@ -222,7 +246,7 @@ impl Cache {
                 None => unreachable!(),
             }
         }
-        Ok(state)
+        state
     }
     pub(super) fn pipeline(&self, key: Key) -> RenderPipeline {
         let jobs = self.jobs.borrow();
@@ -519,12 +543,39 @@ mod tests {
         assert_ne!(display, restored);
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn failed_job_is_shared_across_scene_swaps_and_retired_with_the_device() {
+        let cache = Cache::default();
+        let key = Key::Blit(Format::Rgba16Float);
+        let mut attempts = 0;
+        let mut start = |_, _| {
+            attempts += 1;
+            Slot {
+                result: Rc::new(OnceCell::from(Err(JsValue::NULL))),
+            }
+        };
+        let first = cache.prepare_keys(vec![key], &mut start);
+        assert!(first.require().is_err());
+        let again = cache.prepare_keys(vec![key], &mut start);
+        assert_eq!(first.generation, again.generation);
+        assert!(again.usable().is_err());
+        assert!(cache.prepare_keys(vec![], &mut start).require().is_ok());
+        let restored = cache.prepare_keys(vec![key], &mut start);
+        assert_ne!(first.generation, restored.generation);
+        assert!(restored.require().is_err());
+        assert_eq!(attempts, 1);
+        let completion = Rc::downgrade(&cache.jobs.borrow()[&key].result);
+        drop(cache);
+        assert!(completion.upgrade().is_none());
+    }
+
     #[test]
     fn failed_frame_never_submits() {
         let state = Preparation {
             generation: 1,
             pending: vec![],
-            failure: Some(JsValue::NULL),
+            failure: Some(std::rc::Weak::new()),
         };
         assert!(state.usable().is_err());
         assert!(state.require().is_err());
