@@ -167,6 +167,7 @@ crates/forge3d-web/docs/native-documentation.md text eol=lf
 crates/forge3d-web/docs/workflow-support.md text eol=lf
 
 # Runtime inputs are embedded verbatim. Keep pinned test fixtures above intact.
+vendor/wgpu/src/**/*.wgsl text eol=lf
 crates/*/src/**/*.wgsl text eol=lf
 crates/*/src/**/*.rs text eol=lf
 crates/forge3d-core/src/feature-exposure.txt text eol=lf
