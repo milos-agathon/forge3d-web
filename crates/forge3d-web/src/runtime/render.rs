@@ -13,6 +13,10 @@ pub(super) fn render_runtime(runtime: &mut Forge3DRuntime) -> Result<bool, WebEr
     if let Some(ring) = runtime.query_ring.as_mut() {
         ring.harvest();
     }
+    super::frame::prepare(runtime)?;
+    if !runtime.object_pipelines.prepare(runtime)?.usable()? {
+        return Ok(false);
+    }
     let Some(frame) = acquire_surface_texture(runtime)? else {
         return Ok(false);
     };
@@ -37,7 +41,6 @@ pub(super) fn render_runtime(runtime: &mut Forge3DRuntime) -> Result<bool, WebEr
     };
     let frame_start = now_ms();
 
-    super::frame::prepare(runtime)?;
     // W08 (E3-E6): harvest the pending readbacks, run the VT residency
     // pass and roll the mosaic LRU frame before encoding.
     if let Some(terrain) = runtime.terrain.as_mut() {

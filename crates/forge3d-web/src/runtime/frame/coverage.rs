@@ -12,7 +12,6 @@ pub(in crate::runtime) struct CoverageTargets {
     depth: wgpu::TextureView,
     resolved: Target,
     destination: wgpu::TextureFormat,
-    blitter: wgpu::util::TextureBlitter,
 }
 
 impl CoverageTargets {
@@ -47,7 +46,6 @@ impl CoverageTargets {
                 size.height,
             ),
             destination,
-            blitter: wgpu::util::TextureBlitter::new(device, destination),
         }
     }
 }
@@ -58,7 +56,10 @@ pub(in crate::runtime) fn encode_terrain(
     encoder: &mut wgpu::CommandEncoder,
     destination: &wgpu::TextureView,
 ) -> bool {
-    if !runtime.terrain.as_ref().is_some_and(|terrain| terrain.material.multisample_coverage)
+    if !runtime
+        .terrain
+        .as_ref()
+        .is_some_and(|terrain| terrain.material.multisample_coverage)
         || runtime.scene.is_some()
         || runtime.scatter.is_some()
         || runtime.environment.is_some()
@@ -117,11 +118,8 @@ fn resolve_display(
         },
     );
     let device = &runtime.context.as_ref().expect("live context").device;
-    let cache = runtime.coverage.borrow();
-    cache
-        .as_ref()
-        .unwrap()
-        .blitter
+    runtime
+        .object_pipelines
         .copy(device, encoder, &target, destination);
 }
 

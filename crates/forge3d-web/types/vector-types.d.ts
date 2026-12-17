@@ -47,6 +47,8 @@ export interface VectorPolygonFeature {
     id: VectorFeatureId;
     kind: "polygon";
     rings: VectorPosition[][];
+    /** Optional prelifted, lit roof triangles, with interleaved XYZ and display RGB. */
+    shadedVertices?: Float32Array;
     style?: VectorStyle;
     properties?: Record<string, unknown>;
 }

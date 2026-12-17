@@ -94,6 +94,13 @@ export declare class Forge3DError extends Error {
 }
 
 /** Options used during async WebGPU runtime creation. */
+export interface ObjectPipelinePreparation {
+  readonly generation: number;
+  readonly pending: number;
+  readonly failed?: boolean;
+  readonly ready: Promise<void>;
+}
+
 export interface Forge3DRuntimeOptions {
   /** Browser WebGPU adapter preference. */
   powerPreference?: "none" | "low-power" | "high-performance";
@@ -2935,6 +2942,7 @@ export declare class Forge3DSession {
  * methods reject or throw Forge3DError with code RUNTIME_DISPOSED.
  */
 export declare class Forge3DRuntime {
+  prepareObjectPipelines(): ObjectPipelinePreparation;
   setVectorLayers(input:VectorLayers|VectorSnapshot|null,terrain?:TerrainHeightmapInput|TerrainDataset):void|Promise<void>;
   getVectorReport():VectorReport;
   readVectorProjection():Promise<VectorProjectionReport>;

@@ -935,6 +935,11 @@ impl ShadowResources {
 
 impl ShadowResources {
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    pub(super) fn scatter_depth(&self) -> Option<(&wgpu::BindGroupLayout, wgpu::DepthBiasState)> {
+        self.depth_pipelines
+            .as_ref()
+            .map(|p| (&self.depth_layout, p.depth_bias))
+    }
     pub(super) fn ledger_bytes(&self) -> Result<(u64, u64, u64), WebError> {
         shadow_ledger_bytes(
             &self.config,
@@ -1263,7 +1268,6 @@ pub(super) fn encode_shadow_passes(runtime: &Forge3DRuntime, encoder: &mut wgpu:
             scatter.draw_shadow(
                 &mut pass,
                 runtime,
-                &shadows.depth_layout,
                 &shadows.scene_depth_bind_groups[index],
                 pipelines.depth_bias,
             );

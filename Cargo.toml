@@ -1,9 +1,13 @@
 [workspace]
 resolver = "2"
+exclude = ["vendor/wgpu"]
 members = [
     "crates/forge3d-core",
     "crates/forge3d-web",
 ]
+
+[patch.crates-io]
+wgpu = { path = "vendor/wgpu" }
 
 [workspace.package]
 version = "1.26.3"

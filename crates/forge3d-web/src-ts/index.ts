@@ -125,6 +125,13 @@ export type { TerrainProbeGrid, TerrainProbeBakeOptions, TerrainProbeSnapshot, T
 
 export type { Forge3DErrorCode } from './runtime-failure.js';
 
+export interface ObjectPipelinePreparation {
+  readonly generation: number;
+  readonly pending: number;
+  readonly failed?: boolean;
+  readonly ready: Promise<void>;
+}
+
 export interface Forge3DRuntimeOptions {
   powerPreference?: "none" | "low-power" | "high-performance";
   wasmUrl?: string | URL;
@@ -2829,6 +2836,7 @@ interface WasmRuntime {
   resetPostFxHistory?(): void;
   readPostFxIntermediate?(name: string): Promise<PostFxFrame>;
   setScene?(scene: SceneSnapshot): void;
+  prepareObjectPipelines?(): ObjectPipelinePreparation;
   setScatterBatches?(batches: ScatterBatchSnapshot[]): void;
   setLightingProbes?(probes: TerrainProbeSnapshot | null): void;
   setTimeSeconds?(seconds: number): void;
@@ -3168,6 +3176,13 @@ export class Forge3DRuntime {
   async screenshot(): Promise<Blob> {
     return this.#operations.capture('screenshot',()=>this.#inner.screenshot());
   }
+  prepareObjectPipelines(): ObjectPipelinePreparation {
+    this.#assertNotDisposed();
+    this.#operations.assertDisplay();
+    if (!this.#inner.prepareObjectPipelines) throw new Forge3DError("UNSUPPORTED_FEATURE", "Object pipeline preparation unavailable");
+    return this.#inner.prepareObjectPipelines();
+  }
+
   async readRgba(): Promise<Uint8Array> {
     this.#assertNotDisposed();this.#operations.assertDisplay();
     const read=this.#inner.readRgba;
@@ -3253,7 +3268,7 @@ export class Forge3DRuntime {
     const geometryRevision = input instanceof VectorLayers ? input.geometryRevision : -1;
     const highlightRevision = input instanceof VectorLayers ? input.highlightRevision : -1;
     this.#runOrQueue(() => {
-      this.#inner.setVectorLayers!(packet);
+      try { this.#inner.setVectorLayers!(packet); } finally { packet?.vertices.release(); }
       this.#vectorState = input === null ? undefined : { input, terrain: renderTerrain, geometryRevision, highlightRevision };
     });
   }

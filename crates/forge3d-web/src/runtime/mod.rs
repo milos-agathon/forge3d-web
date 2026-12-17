@@ -72,6 +72,7 @@ pub struct Forge3DRuntime {
     postfx: Option<postfx::Resources>,
     vectors: Option<vector::Resources>,
     scatter: Option<scatter::ScatterResources>,
+    object_pipelines: scatter::cache::Cache,
     coverage: std::cell::RefCell<Option<frame::coverage::CoverageTargets>>,
     time_seconds: f32,
     probe_count: u32,
@@ -227,6 +228,7 @@ impl Forge3DRuntime {
         self.postfx = None;
         self.vectors = None;
         self.scatter = None;
+        self.object_pipelines = Default::default();
         self.coverage.get_mut().take();
         self.lighting = None;
         self.textures = None;
@@ -354,6 +356,17 @@ impl Forge3DRuntime {
         };
         serde::Serialize::serialize(&value, &serde_wasm_bindgen::Serializer::json_compatible())
             .map_err(|e| to_js_error(environment::invalid(e.to_string())))
+    }
+
+    #[wasm_bindgen(js_name = prepareObjectPipelines)]
+    pub fn prepare_object_pipelines(&mut self) -> Result<JsValue, JsValue> {
+        self.guard_mutation()?;
+        environment::refresh(self).map_err(to_js_error)?;
+        shadows::refresh_shadow_state(self).map_err(to_js_error)?;
+        self.object_pipelines
+            .prepare(self)
+            .map_err(to_js_error)?
+            .js()
     }
 
     #[wasm_bindgen(js_name = setScatterBatches)]
@@ -1118,6 +1131,7 @@ mod tests {
             scene: None,
             environment: None,
             scatter: None,
+            object_pipelines: Default::default(),
             coverage: Default::default(),
             time_seconds: 0.0,
             probe_count: 0,

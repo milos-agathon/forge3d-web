@@ -22,6 +22,7 @@ pub(super) async fn read_depth(runtime: &mut Forge3DRuntime) -> Result<Vec<f32>,
     offline::ensure_no_offline(runtime)?;
     super::super::environment::refresh(runtime)?;
     super::super::shader_variants::sync_pipelines(runtime)?;
+    runtime.object_pipelines.prepare(runtime)?.require()?;
     let context = runtime.context.clone().ok_or_else(|| {
         WebError::new(
             Forge3DErrorCode::RuntimeDisposed,

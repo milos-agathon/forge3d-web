@@ -4,8 +4,13 @@ import { vectorInvalid, VectorLayers } from "./vector-layers.js";
 import { TerrainDataset } from "./terrain-dataset.js";
 import type { TerrainHeightmapInput } from "./index.js";
 import type { VectorPosition, VectorSnapshot, VectorSelectionStyle } from "./vector-types.js";
+/** Rows of 32 numbers. Call `release` once the runtime has copied them. */
+export interface VectorRows extends Iterable<number[]> {
+    readonly length: number;
+    release(): void;
+}
 export interface VectorPacket {
-    vertices: number[][];
+    vertices: VectorRows;
     oit: string;
     culling: string;
     featureCount: number;
@@ -32,6 +37,48 @@ export function compileVectorHighlights(source: VectorLayers | Pick<VectorSnapsh
     if (snapshot.hover !== null) highlight(snapshot.hover, snapshot.hoverStyle);
     return [...highlights.values()].sort((a, b) => a[0]! - b[0]!);
 }
+const vertexFields = 32;
+/**
+ * Vertex rows in one buffer. The runtime reads each row once, in order, and
+ * copies it. An array per vertex costs about a gigabyte for a dense rail map.
+ */
+class VertexRows {
+    #data: Float64Array<ArrayBuffer>;
+    length = 0;
+    constructor(capacity: number) { this.#data = new Float64Array(Math.max(1, capacity) * vertexFields); }
+    push(p: readonly number[], elevation: number, prev: readonly number[], expand: number, next: readonly number[], miterLimit: number, offset: readonly number[], uv: readonly number[], tint: readonly number[], id: number, shape: number, uvrect: readonly number[], depthBias: number, lodThreshold: number, texelX: number, texelY: number) {
+        const start = this.length++ * vertexFields;
+        if (start === this.#data.length) {
+            const grown = new Float64Array(start * 2);
+            grown.set(this.#data);
+            this.#data = grown;
+        }
+        const d = this.#data;
+        d[start] = p[0]!; d[start + 1] = p[1]!; d[start + 2] = p[2]!; d[start + 3] = elevation;
+        d[start + 4] = prev[0]!; d[start + 5] = prev[1]!; d[start + 6] = prev[2]!; d[start + 7] = expand;
+        d[start + 8] = next[0]!; d[start + 9] = next[1]!; d[start + 10] = next[2]!; d[start + 11] = miterLimit;
+        d[start + 12] = offset[0]!; d[start + 13] = offset[1]!; d[start + 14] = uv[0]!; d[start + 15] = uv[1]!;
+        d[start + 16] = tint[0]!; d[start + 17] = tint[1]!; d[start + 18] = tint[2]!; d[start + 19] = tint[3]!;
+        d[start + 20] = id; d[start + 21] = shape; // 22 and 23 stay zero.
+        d[start + 24] = uvrect[0]!; d[start + 25] = uvrect[1]!; d[start + 26] = uvrect[2]!; d[start + 27] = uvrect[3]!;
+        d[start + 28] = depthBias; d[start + 29] = lodThreshold; d[start + 30] = texelX; d[start + 31] = texelY;
+    }
+    /** Frees the buffer now instead of at the next garbage collection. */
+    release() {
+        (this.#data.buffer as ArrayBuffer & {transfer(size: number): ArrayBuffer}).transfer(0);
+        this.#data = new Float64Array(0);
+        this.length = 0;
+    }
+    /** Each row is a new array that its reader may keep. */
+    *[Symbol.iterator]() {
+        for (let start = 0, end = this.length * vertexFields; start < end; start += vertexFields) {
+            const row = new Array(vertexFields);
+            for (let i = 0; i < vertexFields; i++)
+                row[i] = this.#data[start + i]!;
+            yield row;
+        }
+    }
+}
 /** CPU topology; projection, billboard expansion, elevation and culling run on GPU. */
 export function compileVectorPacket(source: VectorLayers | VectorSnapshot, terrain?: TerrainHeightmapInput): VectorPacket {
     const snapshot = source instanceof VectorLayers ? source.snapshot() : VectorLayers.from(source).snapshot();
@@ -39,7 +86,7 @@ export function compileVectorPacket(source: VectorLayers | VectorSnapshot, terra
     const plan=planVectorWork(snapshot,dataset?.spacing),{atlasWidth,atlasHeight}=plan;
     const rgba = new Uint8Array(atlasWidth * atlasHeight * 4);
     rgba.fill(255);
-    const vertices: number[][] = [];
+    const vertices = new VertexRows(plan.vertices);
     let featureCount = 0;
     const highlights = compileVectorHighlights(snapshot);
     for (const {layer,atlasY,features} of plan.layers) {
@@ -57,7 +104,7 @@ export function compileVectorPacket(source: VectorLayers | VectorSnapshot, terra
                 throw vectorInvalid("cannot drape onto nodata"); return [p[0], (q.elevation - dataset.domain[0]) * dataset.exaggeration + s.drapeOffset, p[2]]; };
             const tileX = atlas ? s.atlasTile % (atlas.width / atlas.tileSize) : 0, tileY = atlas ? Math.floor(s.atlasTile / (atlas.width / atlas.tileSize)) : 0;
             const uvrect = atlas ? [tileX * atlas.tileSize / atlasWidth, (atlasY + tileY * atlas.tileSize) / atlasHeight, atlas.tileSize / atlasWidth, atlas.tileSize / atlasHeight] : [0, 0, 1, 1];
-            const emit = (p: P, prev: P, next: P, expand: number, offset: number[], uv: number[], shape: number, elevation = 0, tint = color) => { vertices.push([...p, elevation, ...prev, expand, ...next, s.miterLimit, ...offset, ...uv, ...tint, feature.id, shape, 0, 0, ...uvrect, s.depthBias, s.lodThreshold, .5 / atlasWidth, .5 / atlasHeight]); };
+            const emit = (p: P, prev: P, next: P, expand: number, offset: number[], uv: number[], shape: number, elevation = 0, tint = color) => { vertices.push(p, elevation, prev, expand, next, s.miterLimit, offset, uv, tint, feature.id, shape, uvrect, s.depthBias, s.lodThreshold, .5 / atlasWidth, .5 / atlasHeight); };
             const point = (p: P, size: number, shape: number) => { for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]])
                 emit(p, p, p, 1, [x! * (size / 2 + 1), y! * (size / 2 + 1)], [x! * (1 + 2 / size), y! * (1 + 2 / size)], shape); };
             if (feature.kind === "point")

@@ -20,15 +20,15 @@ pub(crate) fn build(
         .context
         .as_ref()
         .ok_or_else(|| invalid("scatter requires an active runtime"))?;
-    let lighting = runtime
+    let _lighting = runtime
         .lighting
         .as_ref()
         .ok_or_else(|| invalid("scatter requires lighting resources"))?;
-    let textures = runtime
+    let _textures = runtime
         .textures
         .as_ref()
         .ok_or_else(|| invalid("scatter requires texture resources"))?;
-    let ibl = runtime
+    let _ibl = runtime
         .ibl
         .as_ref()
         .ok_or_else(|| invalid("scatter requires IBL resources"))?;
@@ -44,8 +44,9 @@ pub(crate) fn build(
         report.total_instances += batch.transforms.len() / 16;
         report.hlod_cluster_count += batch.clusters.len();
         for l in &batch.levels {
-            report.vertex_buffer_bytes +=
-                (l.mesh.positions.len() / 3 * std::mem::size_of::<LitVertex>() + l.mesh.texture_uvs.len() * 4) as u64;
+            report.vertex_buffer_bytes += (l.mesh.positions.len() / 3
+                * std::mem::size_of::<LitVertex>()
+                + l.mesh.texture_uvs.len() * 4) as u64;
             report.index_buffer_bytes += (l.mesh.indices.len() * 4) as u64;
             report.instance_buffer_bytes += (batch.transforms.len() / 16 * 80) as u64;
             report.uniform_buffer_bytes += std::mem::size_of::<Settings>() as u64;
@@ -67,7 +68,8 @@ pub(crate) fn build(
         .and_then(|n| n.checked_add(report.uniform_buffer_bytes))
         .ok_or_else(|| invalid("scatter byte accounting overflow"))?;
     report.gpu_bytes = report.total_buffer_bytes + report.texture_bytes;
-    let max_uv_bytes = u64::from(context.device.limits().max_storage_buffer_binding_size).min(runtime.max_buffer_size);
+    let max_uv_bytes = u64::from(context.device.limits().max_storage_buffer_binding_size)
+        .min(runtime.max_buffer_size);
     if inputs.iter().any(|b| {
         (b.transforms.len() / 16 * 80) as u64 > runtime.max_buffer_size
             || b.levels.iter().any(|l| {
@@ -101,7 +103,9 @@ pub(crate) fn build(
         mapped_at_creation: false,
     });
     let fallback_uvs = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("scatter-default-texture-uvs"), size: 64, usage: wgpu::BufferUsages::STORAGE,
+        label: Some("scatter-default-texture-uvs"),
+        size: 64,
+        usage: wgpu::BufferUsages::STORAGE,
         mapped_at_creation: false,
     });
     let fallback_height = fallback(
@@ -121,14 +125,9 @@ pub(crate) fn build(
         .config
         .format;
     let features = crate::runtime::shader_variants::runtime_lighting_features(runtime)?;
-    let layouts = [
-        &layout,
-        &lighting.bind_group_layout,
-        &textures.scatter_bind_group_layout,
-        &ibl.bind_group_layout,
-    ];
-    let (display, blended, capture_shader) = pipelines(device, layouts, features, format);
-    let uses_transparency = inputs.iter().any(|batch| transparent_batch(batch, materials));
+    let uses_transparency = inputs
+        .iter()
+        .any(|batch| transparent_batch(batch, materials));
     let batches = inputs
         .into_iter()
         .zip(capture_starts)
@@ -186,15 +185,8 @@ pub(crate) fn build(
         fallback_pages,
         features,
         format,
-        pipeline: display,
-        blended,
-        capture_shader,
-        primary: Default::default(),
-        blended_primary: Default::default(),
-        surface: Default::default(),
-        shadow: Default::default(),
         transmission: Default::default(),
-        sampled: Default::default(),
+
         uses_transparency,
         stats: Default::default(),
         memory: report,

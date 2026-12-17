@@ -43,7 +43,8 @@ pub(super) fn prepare_sample(
     if let Some(e) = &runtime.environment {
         e.update_capture(context, uniform, runtime.terrain.as_ref());
     }
-    super::shadows::refresh_shadow_state(runtime)
+    super::shadows::refresh_shadow_state(runtime)?;
+    runtime.object_pipelines.prepare(runtime)?.require()
 }
 
 pub(super) fn begin(runtime: &Forge3DRuntime, encoder: &mut wgpu::CommandEncoder, mode: Mode) {

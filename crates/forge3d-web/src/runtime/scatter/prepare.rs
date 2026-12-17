@@ -8,7 +8,9 @@ impl ScatterResources {
         self.uses_transparency
     }
     pub(crate) fn transparency_for(&self, materials: &MaterialState) -> bool {
-        self.batches.iter().any(|batch| transparent_batch(&batch.input, materials))
+        self.batches
+            .iter()
+            .any(|batch| transparent_batch(&batch.input, materials))
     }
     pub(crate) fn set_transparency(&mut self, enabled: bool) {
         self.uses_transparency = enabled;
@@ -35,22 +37,8 @@ impl ScatterResources {
         let features = crate::runtime::shader_variants::runtime_lighting_features(runtime)?
             .with_capture_blend(runtime.transmission_preview.is_some() || self.transparent());
         let format = runtime.surface_state.as_ref().unwrap().config.format;
-        if features != self.features || format != self.format {
-            let layouts = [
-                &self.layout,
-                &runtime.lighting.as_ref().unwrap().bind_group_layout,
-                &runtime.textures.as_ref().unwrap().scatter_bind_group_layout,
-                &runtime.ibl.as_ref().unwrap().bind_group_layout,
-            ];
-            (self.pipeline, self.blended, self.capture_shader) =
-                pipelines(&context.device, layouts, features, format);
-            self.primary.take();
-            self.blended_primary.take();
-            self.surface.take();
-            self.shadow.get_mut().take();
-            self.features = features;
-            self.format = format;
-        }
+        self.features = features;
+        self.format = format;
         let (height, pages, mapping, height_scale, stream) = match runtime.terrain.as_ref() {
             Some(t) => {
                 let (origin, dims, view, pages, lods, tile, slots) = if let Some(s) = &t.streaming {
@@ -200,10 +188,23 @@ impl ScatterResources {
         };
         let lighting = runtime.lighting.as_ref().unwrap();
         pass.set_bind_group(1, &lighting.bind_group, &[]);
-        pass.set_bind_group(2, runtime.textures.as_ref().unwrap().scatter_bind_group_for(0), &[]);
+        pass.set_bind_group(
+            2,
+            runtime.textures.as_ref().unwrap().scatter_bind_group_for(0),
+            &[],
+        );
         pass.set_bind_group(3, &runtime.ibl.as_ref().unwrap().bind_group, &[]);
         for batch in &self.batches {
-            pass.set_pipeline(if blend_without_depth(&batch.input, &lighting.material_state) { &self.blended } else { &self.pipeline });
+            let depth = !blend_without_depth(&batch.input, &lighting.material_state);
+            pass.set_pipeline(&runtime.object_pipelines.pipeline(Key::world(
+                self.features,
+                self.format,
+                None,
+                1,
+                depth,
+                false,
+                None,
+            )));
             pass.set_bind_group(
                 2,
                 runtime
@@ -242,85 +243,66 @@ impl ScatterResources {
     }
 
     pub(crate) fn has_authored_coverage(&self, runtime: &Forge3DRuntime) -> bool {
-        let materials = &runtime.lighting.as_ref().expect("live lighting").material_state;
+        let materials = &runtime
+            .lighting
+            .as_ref()
+            .expect("live lighting")
+            .material_state;
         self.batches.iter().any(|batch| {
-            scatter_material(&batch.input, materials).is_some_and(|material| material.raster.alpha != MaterialAlpha::Legacy)
-                && batch.levels.iter().chain(&batch.clusters).any(|draw| draw.count != 0)
+            scatter_material(&batch.input, materials)
+                .is_some_and(|material| material.raster.alpha != MaterialAlpha::Legacy)
+                && batch
+                    .levels
+                    .iter()
+                    .chain(&batch.clusters)
+                    .any(|draw| draw.count != 0)
         })
     }
 
     pub(crate) fn draw_sampled(
-        &self, pass: &mut wgpu::RenderPass<'_>, runtime: &Forge3DRuntime,
-        format: wgpu::TextureFormat, layer: ScatterLayer, linear: bool,
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        runtime: &Forge3DRuntime,
+        format: wgpu::TextureFormat,
+        layer: ScatterLayer,
+        linear: bool,
     ) {
-        let device = &runtime.context.as_ref().expect("live context").device;
-        let mut cache = self.sampled.borrow_mut();
-        if cache.as_ref().is_none_or(|(f, features, was_linear, _)| *f != format || *features != self.features || *was_linear != linear) {
-            let layouts = [
-                &self.layout,
-                &runtime.lighting.as_ref().unwrap().bind_group_layout,
-                &runtime.textures.as_ref().unwrap().scatter_bind_group_layout,
-                &runtime.ibl.as_ref().unwrap().bind_group_layout,
-            ];
-            let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some("scatter-sampled-coverage"),
-                source: wgpu::ShaderSource::Wgsl(shader::output_shader(self.features, linear, 0.0).into()),
-            });
-            let pipelines = [true, false].map(|depth_write| {
-                pipeline::create(device, layouts, &shader, format, None, false, depth_write, 4)
-            });
-            *cache = Some((format, self.features, linear, pipelines));
-        }
-        self.draw_batches(pass, runtime, None, layer, Some(&cache.as_ref().unwrap().3));
+        self.draw_batches(pass, runtime, None, layer, Some((format, linear)));
     }
-
     fn draw_batches(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         runtime: &Forge3DRuntime,
         capture: Option<CapturePass>,
         layer: ScatterLayer,
-        sampled: Option<&[wgpu::RenderPipeline; 2]>,
+        sampled: Option<(wgpu::TextureFormat, bool)>,
     ) {
         let lighting = runtime.lighting.as_ref().unwrap();
-        let pipeline = |blended| match capture {
-            None if sampled.is_some() => &sampled.unwrap()[usize::from(blended)],
-            None if blended => &self.blended,
-            None => &self.pipeline,
-            Some(which) => {
-                let cached = match which {
-                    CapturePass::Primary if blended => &self.blended_primary,
-                    CapturePass::Primary => &self.primary,
-                    CapturePass::Surface => &self.surface,
-                };
-                cached.get_or_init(|| {
-                    pipeline::create(
-                        &runtime.context.as_ref().expect("live context").device,
-                        [
-                            &self.layout,
-                            &lighting.bind_group_layout,
-                            &runtime.textures.as_ref().unwrap().scatter_bind_group_layout,
-                            &runtime.ibl.as_ref().unwrap().bind_group_layout,
-                        ],
-                        &self.capture_shader,
-                        self.format,
-                        Some(which),
-                        self.features.capture_blend(),
-                        !blended || which == CapturePass::Surface,
-                        1,
-                    )
-                })
-            }
+        let (format, linear) = sampled.unwrap_or((self.format, false));
+        let pipeline = |blended: bool| {
+            runtime.object_pipelines.pipeline(Key::world(
+                self.features,
+                format,
+                capture,
+                if sampled.is_some() { 4 } else { 1 },
+                !blended || capture == Some(CapturePass::Surface),
+                linear,
+                None,
+            ))
         };
         pass.set_bind_group(1, &lighting.bind_group, &[]);
-        pass.set_bind_group(2, runtime.textures.as_ref().unwrap().scatter_bind_group_for(0), &[]);
+        pass.set_bind_group(
+            2,
+            runtime.textures.as_ref().unwrap().scatter_bind_group_for(0),
+            &[],
+        );
         pass.set_bind_group(3, &runtime.ibl.as_ref().unwrap().bind_group, &[]);
         for b in &self.batches {
             let blended = blend_without_depth(&b.input, &lighting.material_state);
             if !layer.includes(blended, transmissive(&b.input, &lighting.material_state)) {
                 continue;
             }
-            pass.set_pipeline(pipeline(blended));
+            pass.set_pipeline(&pipeline(blended));
             pass.set_bind_group(
                 2,
                 runtime
