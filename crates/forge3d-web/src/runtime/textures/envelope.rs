@@ -89,7 +89,7 @@ fn bytes(value: &impl Value, field: &str) -> Result<Vec<u8>, WebError> {
 }
 pub(super) fn decode<V: Value>(value: V) -> Result<ParsedTextureSet, WebError> {
     object(&value, "material.textures")?;
-    let mut images: [Option<ParsedTextureImage>; 5] = Default::default();
+    let mut images: [Option<ParsedTextureImage>; SEMANTIC_FIELDS.len()] = Default::default();
     for (index, (name, _)) in SEMANTIC_FIELDS.iter().enumerate() {
         let image = value.get(name)?;
         if image.absent() {
@@ -155,12 +155,28 @@ pub(super) fn decode<V: Value>(value: V) -> Result<ParsedTextureSet, WebError> {
             &field,
         )?);
     }
-    let value = value.get("sampler")?;
-    let sampler = if value.absent() {
+    let shared = value.get("sampler")?;
+    let sampler = if shared.absent() {
         ParsedSampler::default()
     } else {
-        let field = "material.textures.sampler";
-        object(&value, field)?;
+        decode_sampler(&shared, "material.textures.sampler")?
+    };
+    let mut samplers = [None; SEMANTIC_FIELDS.len()];
+    let overrides = value.get("samplers")?;
+    if !overrides.absent() {
+        object(&overrides, "material.textures.samplers")?;
+        for (index, (name, _)) in SEMANTIC_FIELDS.iter().enumerate() {
+            let entry = overrides.get(name)?;
+            if !entry.absent() {
+                samplers[index] = Some(decode_sampler(&entry, &format!("material.textures.samplers.{name}"))?);
+            }
+        }
+    }
+    Ok(ParsedTextureSet { images, sampler, samplers })
+}
+
+fn decode_sampler(value: &impl Value, field: &str) -> Result<ParsedSampler, WebError> {
+        object(value, field)?;
         let optional = |name: &str| -> Result<Option<String>, WebError> {
             let entry = value.get(name)?;
             if entry.absent() {
@@ -188,7 +204,5 @@ pub(super) fn decode<V: Value>(value: V) -> Result<ParsedTextureSet, WebError> {
                 },
             },
             field,
-        )?
-    };
-    Ok(ParsedTextureSet { images, sampler })
+        )
 }

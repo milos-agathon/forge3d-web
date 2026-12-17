@@ -2,6 +2,7 @@ use super::super::{
     offline::{gpu, gpu::CaptureTargets, CapturePass, TerrainCapture},
     Forge3DRuntime,
 };
+use crate::runtime::scatter::{OpticalTarget, ScatterLayer};
 fn color_attachment<'a>(
     view: &'a wgpu::TextureView,
     clear: [f64; 4],
@@ -58,6 +59,7 @@ pub(in crate::runtime) fn encode_capture_view(
         e.reflection.encode(runtime, encoder);
     }
     let targets = &session.targets;
+    let mut optical_backdrop = None;
     let clear = runtime.clear_color.map(f64::from);
     let passes: &[CapturePass] = if surface && session.surface {
         &[CapturePass::Primary, CapturePass::Surface]
@@ -65,7 +67,9 @@ pub(in crate::runtime) fn encode_capture_view(
         &[CapturePass::Primary]
     };
     for which in passes {
-        let colors = match which {
+        let transmission = runtime.scatter.as_ref().filter(|scatter|
+            *which == CapturePass::Primary && scatter.has_transmission(runtime));
+        let mut colors = match which {
             CapturePass::Primary => vec![
                 color_attachment(&targets.color.view, clear),
                 color_attachment(&targets.depth.view, [1.0, 0.0, 0.0, 0.0]),
@@ -129,15 +133,36 @@ pub(in crate::runtime) fn encode_capture_view(
             scene.draw_capture_world(&mut pass, *which, camera, textures, ibl);
         }
         if let Some(scatter) = runtime.scatter.as_ref() {
-            scatter.draw(&mut pass, runtime, Some(*which));
+            let layer = if transmission.is_some() { ScatterLayer::Opaque } else { ScatterLayer::All };
+            scatter.draw(&mut pass, runtime, Some(*which), layer);
+        }
+        drop(pass);
+        if let Some(scatter) = transmission {
+            let backdrop = scatter.copy_transmission_backdrop(runtime, encoder, &targets.color.view);
+            for color in colors.iter_mut().flatten() {
+                color.ops.load = wgpu::LoadOp::Load;
+            }
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("forge3d-web-transmission-capture"),
+                color_attachments: &colors,
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &targets.depth_stencil.view,
+                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }),
+                    stencil_ops: None,
+                }),
+                occlusion_query_set: None,
+                timestamp_writes: None,
+                multiview_mask: None,
+            });
+            scatter.draw_transmission(&mut pass, runtime, &backdrop, OpticalTarget {
+                format: targets.color.texture.format(), capture: Some(*which), samples: 1, postfx: true,
+            });
+            scatter.draw(&mut pass, runtime, Some(*which), ScatterLayer::Blend);
+            optical_backdrop = Some(backdrop);
         }
     }
-    let mut coverage = runtime.coverage.borrow_mut();
     let sampled = session.terrain_coverage
-        && super::coverage::encode(runtime, encoder, targets, &mut coverage);
-    if !sampled && session.realtime {
-        coverage.take();
-    }
+        && super::coverage::encode_terrain(runtime, encoder, &targets.color.view);
     super::super::vector::encode_capture(
         runtime,
         encoder,
@@ -194,6 +219,9 @@ pub(in crate::runtime) fn encode_capture_view(
             });
             scene.draw_capture_overlays(&mut pass);
         }
+    }
+    if session.realtime && !sampled {
+        super::coverage::encode(runtime, encoder, &targets.color.view, true, optical_backdrop.as_ref());
     }
     sampled
 }

@@ -345,8 +345,11 @@ fn rejects_mode_prepared_mismatch() {
 }
 
 #[test]
-fn uniform_layout_is_32_bytes() {
-    assert_eq!(std::mem::size_of::<IblUniform>() as u64, IBL_UNIFORM_BYTES);
+fn uniform_layout_keeps_the_native_header_and_packed_physical_dfg() {
+    assert_eq!(std::mem::offset_of!(IblUniform, physical_dfg), 32);
+    assert_eq!(IBL_UNIFORM_BYTES, 32 + 16 * 16 * 4);
+    let uniform = ibl_uniform(1, 5, 1.0, 0.0, false);
+    assert_eq!(uniform.physical_dfg[0][0], 0x3ad130b5);
     assert_eq!(std::mem::size_of::<IblPassUniform>(), 32);
 }
 
@@ -381,7 +384,7 @@ fn compute_shader_uses_8x8_workgroups_and_rgba16float_outputs() {
 #[test]
 fn lighting_shader_uses_fresnel_diffuse_split() {
     const IBL_LIGHTING_SHADER: &str = include_str!("../ibl_lighting.wgsl");
-    assert!(IBL_LIGHTING_SHADER.contains("(vec3<f32>(1.0) - schlick)"));
+    assert!(IBL_LIGHTING_SHADER.contains("vec3f(1.0) - forge3d_diffuse_fresnel(schlick, dielectric_schlick, specular_color)"));
 }
 
 #[test]

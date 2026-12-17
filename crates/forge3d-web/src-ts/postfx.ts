@@ -3,7 +3,7 @@ import type { PostFxInput, PostFxChainInput, PostFxSnapshot, PostFxEffectSnapsho
 export type * from "./postfx-types.js";
 
 const kinds = ["ssao", "gtao", "ssgi", "ssr", "bloom", "dof", "motion-blur", "taa", "accumulation-aa", "denoise", "tonemap", "lens"] as const;
-const operators = ["none", "reinhard", "reinhard-extended", "aces", "uncharted2", "exposure", "display"] as const;
+const operators = ["none", "reinhard", "reinhard-extended", "aces", "uncharted2", "exposure", "display", "aces-fitted"] as const;
 const qualities = ["low", "medium", "high", "ultra"] as const;
 const views = ["none", "color", "depth", "normal", "albedo", "motion", "hzb", "effect"] as const;
 function fail(s: string): never { throw new Forge3DError("INVALID_INPUT", `postFx: ${s}`); }

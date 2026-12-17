@@ -84,6 +84,8 @@ const CAPTURE_BLEND: u64 = 1 << 45;
 const PROBES: u64 = 1 << 46;
 #[cfg(test)]
 const ALL_BITS: u64 = (1 << 50) - 1;
+const SCATTER_SURFACE: u64 = 1 << 50;
+const TRANSMISSION: u64 = 1 << 51;
 
 impl ShaderFeatures {
     pub(crate) fn capture_blend(self) -> bool {
@@ -266,6 +268,14 @@ impl ShaderFeatures {
         self.with(CAPTURE, true)
     }
 
+    pub(crate) fn with_scatter_surface(self) -> Self {
+        self.with(SCATTER_SURFACE, true)
+    }
+
+    pub(crate) fn with_transmission(self) -> Self {
+        self.with(TRANSMISSION, true)
+    }
+
     fn enabled(self, name: &str) -> bool {
         let bit = match name {
             "light_directional" => LIGHT_DIRECTIONAL,
@@ -276,6 +286,8 @@ impl ShaderFeatures {
             "tex_metallic_roughness" => TEX_METALLIC_ROUGHNESS,
             "tex_occlusion" => TEX_OCCLUSION,
             "tex_emissive" => TEX_EMISSIVE,
+            "scatter_surface" => SCATTER_SURFACE,
+            "transmission" => TRANSMISSION,
             "light_debug_bounds" => LIGHT_DEBUG_BOUNDS,
             "ibl" => IBL,
             "shadows" => SHADOWS,
@@ -440,6 +452,13 @@ fn terrain_environment_features(
         }))
 }
 
+pub(super) fn capture_uses_half_precision(runtime: &super::Forge3DRuntime) -> bool {
+    // Keep the preview capture and its multisample resolve at the same
+    // precision when authored draws are hidden or occluded.
+    runtime.transmission_preview.is_some()
+        || runtime.scatter.as_ref().is_some_and(|scatter| scatter.transparent())
+}
+
 /// Shared-lighting features for the runtime's committed state.
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(super) fn runtime_lighting_features(
@@ -452,10 +471,7 @@ pub(super) fn runtime_lighting_features(
     ) {
         (Some(lighting), Some(ibl), Some(shadows)) => Ok(lighting_features(lighting, ibl, shadows)
             .with_probes(runtime.probe_count > 0)
-            .with(
-                CAPTURE_BLEND,
-                runtime.scatter.as_ref().is_some_and(|s| s.transparent()),
-            )),
+            .with_capture_blend(capture_uses_half_precision(runtime))),
         _ => Err(WebError::new(
             Forge3DErrorCode::RuntimeDisposed,
             "Runtime lighting resources are not available",

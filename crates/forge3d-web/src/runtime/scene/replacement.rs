@@ -275,6 +275,7 @@ mod tests {
             requested_quality: ibl::IblQuality::Low,
             effective_quality: ibl::IblQuality::Low,
             native_prefilter: false,
+            only_opted_in_materials: false,
             prepared: None,
         });
         let memory = MemoryLedger::new(64 * 1024 * 1024, QualityLevel::High).unwrap();

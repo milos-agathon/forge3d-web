@@ -2,7 +2,11 @@ use super::geometry::{LitVertex, OverlayVertex};
 use crate::runtime::terrain::DEPTH_FORMAT;
 
 pub(crate) const WORLD_SHADER: &str = concat!(
+    include_str!("../aces_fitted.wgsl"),
     include_str!("../brdf.wgsl"),
+    include_str!("../gltf_lobes.wgsl"),
+    include_str!("../gltf_dfg.wgsl"),
+    include_str!("../gltf_maps.wgsl"),
     include_str!("../ibl_lighting.wgsl"),
     include_str!("../shadow_lighting.wgsl"),
     include_str!("../lighting.wgsl"),
@@ -42,16 +46,32 @@ struct VertexOutput {
     @builtin(position) position: vec4<f32>,
     // #endif
     @location(0) color: vec4<f32>,
-    @location(1) normal: vec3<f32>,
-    @location(2) uv: vec2<f32>,
-    @location(3) world_position: vec3<f32>,
-    @interpolate(flat) @location(4) material_index: u32,
-    @location(5) tangent: vec4<f32>,
+    // Pack the base UV into unused components. Capture also consumes a
+    // fragment input for front_facing on WebGPU devices with the 16-variable limit.
+    @location(1) normal_u: vec4f,
+    @location(2) position_v: vec4f,
+    // Material slot and capture object ID share one flat varying.
+    @interpolate(flat) @location(3) ids: vec2u,
+    @location(4) tangent: vec4<f32>,
+    // #if scatter_surface
+    @location(5) relief_uv: vec4f,
+    @location(7) texture_uv0: vec4f,
+    @location(8) texture_uv1: vec4f,
+    @location(9) texture_uv2: vec4f,
+    @location(10) texture_uv3: vec4f,
+    @location(11) texture_uv4: vec4f,
+    @location(12) texture_uv5: vec4f,
+    @location(13) texture_uv6: vec4f,
+    @location(14) texture_uv7: vec4f,
+    // #endif
     // #if capture
-    @interpolate(flat) @location(6) object_id: u32,
-    @location(7) previous_position: vec3<f32>,
+    @location(6) previous_position: vec3<f32>,
     // #endif
 };
+
+fn world_uv(input: VertexOutput) -> vec2f {
+    return vec2f(input.normal_u.w, input.position_v.w);
+}
 
 @group(0) @binding(0) var<uniform> camera: CameraUniform;
 
@@ -67,19 +87,18 @@ output.position = view_projection * vec4<f32>(input.position, 1.0);
 // @compose-end vertex-position
     output.color = input.color;
     // @compose-begin vertex-normal
-output.normal = input.normal;
+output.normal_u = vec4f(input.normal, input.uv.x);
 // @compose-end vertex-normal
-    output.uv = input.uv;
     // @compose-begin vertex-world
-output.world_position = input.position;
+output.position_v = vec4f(input.position, input.uv.y);
 // @compose-end vertex-world
-    output.material_index = input.material_index;
+    output.ids.x = input.material_index;
     // @compose-begin vertex-tangent
 output.tangent = input.tangent;
 // @compose-end vertex-tangent
     // #if capture
     // @compose-begin vertex-id
-output.object_id = input.object_id;
+output.ids.y = input.object_id;
 // @compose-end vertex-id
     // @compose-begin vertex-previous
 output.previous_position = input.previous_position;
@@ -89,32 +108,43 @@ output.previous_position = input.previous_position;
 }
 
 @fragment
-fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
-    if (camera.camera_position.w < 0.0 && input.world_position.y < camera.camera_forward.w) { discard; }
-    return world_shade(input);
+fn fs_main(input: VertexOutput, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    if (camera.camera_position.w < 0.0 && input.position_v.y < camera.camera_forward.w) { discard; }
+    return world_shade(input, front);
 }
 
-fn world_shade(input: VertexOutput) -> vec4<f32> {
+fn world_shade(input: VertexOutput, front: bool) -> vec4<f32> {
+    // @compose-begin face-normal
+    let normal = input.normal_u.xyz;
+    let tangent = input.tangent;
+    // @compose-end face-normal
     // camera_forward.w flags an orthographic camera: parallel view rays.
-    var view_vector = camera.camera_position.xyz - input.world_position;
+    var view_vector = camera.camera_position.xyz - input.position_v.xyz;
     if (camera.camera_forward.w > 0.5) {
         view_vector = -camera.camera_forward.xyz;
     }
     let view_direction = forge3d_safe_direction(view_vector);
     let view_depth = dot(
         camera.camera_forward.xyz,
-        input.world_position - camera.camera_position.xyz,
+        input.position_v.xyz - camera.camera_position.xyz,
     );
+    // #if scatter_surface
+    let lit = forge3d_evaluate_textured_lighting(input.color.rgb, input.position_v.xyz, normalize(normal),
+        view_direction, input.ids.x, world_uv(input), tangent, view_depth,
+        Forge3dTextureCoordinates(input.texture_uv0, input.texture_uv1, input.texture_uv2, input.texture_uv3, input.texture_uv4,
+            input.texture_uv5, input.texture_uv6, input.texture_uv7, input.relief_uv), input.position.xy, front);
+    // #else
     let lit = forge3d_evaluate_lighting(
         input.color.rgb,
-        input.world_position,
-        normalize(input.normal),
+        input.position_v.xyz,
+        normalize(normal),
         view_direction,
-        input.material_index,
-        input.uv,
-        input.tangent,
+        input.ids.x,
+        world_uv(input),
+        tangent,
         view_depth,
     );
+    // #endif
     let alpha = world_alpha(input);
     // @compose-begin shade
 return vec4<f32>(lit, alpha);
@@ -122,7 +152,7 @@ return vec4<f32>(lit, alpha);
 }
 
 fn world_alpha(input: VertexOutput) -> f32 {
-    return input.color.a * forge3d_material_alpha(input.material_index, input.uv);
+    return input.color.a * forge3d_material_alpha(input.ids.x, world_uv(input));
 }
 
 // #if capture
@@ -139,18 +169,18 @@ struct CaptureSurfaceOutput {
 };
 
 @fragment
-fn fs_capture_primary(input: VertexOutput) -> CapturePrimaryOutput {
+fn fs_capture_primary(input: VertexOutput, @builtin(front_facing) front: bool) -> CapturePrimaryOutput {
     var output: CapturePrimaryOutput;
-    output.color = world_shade(input);
+    output.color = world_shade(input, front);
     let view_depth = dot(
         camera.camera_forward.xyz,
-        input.world_position - camera.camera_position.xyz,
+        input.position_v.xyz - camera.camera_position.xyz,
     );
     let near = camera.capture_params.x;
     let far = camera.capture_params.y;
     output.depth = clamp((view_depth - near) / max(far - near, 1e-5), 0.0, 1.0);
-    output.id = input.object_id;
-    let current = camera.motion_current * vec4<f32>(input.world_position, 1.0);
+    output.id = input.ids.y;
+    let current = camera.motion_current * vec4<f32>(input.position_v.xyz, 1.0);
     let previous = camera.motion_previous * vec4<f32>(input.previous_position, 1.0);
     var motion = vec2<f32>(0.0);
     if (abs(current.w) > 1e-12 && abs(previous.w) > 1e-12) {
@@ -162,17 +192,25 @@ fn fs_capture_primary(input: VertexOutput) -> CapturePrimaryOutput {
 }
 
 @fragment
-fn fs_capture_surface(input: VertexOutput) -> CaptureSurfaceOutput {
+fn fs_capture_surface(input: VertexOutput, @builtin(front_facing) front: bool) -> CaptureSurfaceOutput {
     // @compose-begin surface-coverage
+let normal = input.normal_u.xyz;
+let tangent = input.tangent;
 var output: CaptureSurfaceOutput;
 // @compose-end surface-coverage
     output.albedo = vec4<f32>(
-        forge3d_surface_albedo(input.color.rgb, input.material_index, input.uv),
-        forge3d_material(input.material_index).surface.x,
+        forge3d_surface_albedo(input.color.rgb, input.ids.x, world_uv(input)),
+        forge3d_material(input.ids.x).surface.x,
     );
     output.normal = vec4<f32>(
-        forge3d_surface_normal(input.normal, input.tangent, input.material_index, input.uv),
-        forge3d_material(input.material_index).surface.y,
+        // #if scatter_surface
+        gltf_bump_normal(forge3d_surface_normal(normal, tangent, input.ids.x, input.texture_uv0.xy),
+            dpdx(input.position_v.xyz), -dpdy(input.position_v.xyz), front,
+            gltf_bump_gradient(forge3d_material(input.ids.x).flags, input.relief_uv.zw) * forge3d_material(input.ids.x).diffuse_bump.y),
+        // #else
+        forge3d_surface_normal(normal, tangent, input.ids.x, world_uv(input)),
+        // #endif
+        forge3d_material(input.ids.x).surface.y,
     );
     return output;
 }

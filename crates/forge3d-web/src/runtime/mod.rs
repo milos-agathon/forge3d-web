@@ -90,6 +90,7 @@ pub struct Forge3DRuntime {
     width: u32,
     height: u32,
     clear_color: [f32; 4],
+    transmission_preview: Option<crate::inputs::TransmissionPreview>,
     diagnostics_enabled: bool,
     disposed: bool,
     max_texture_dimension_2d: u32,
@@ -211,6 +212,9 @@ impl Forge3DRuntime {
             context.health.unsubscribe(listener_id);
         }
         self.device_lost_callback = None;
+        if let Some(context) = self.context.as_ref() {
+            ibl::retire_brdf_lut(&context.device);
+        }
         self.surface_state = None;
         self.context = None;
         self.gpu_runtime = None;
@@ -223,6 +227,7 @@ impl Forge3DRuntime {
         self.postfx = None;
         self.vectors = None;
         self.scatter = None;
+        self.coverage.get_mut().take();
         self.lighting = None;
         self.textures = None;
         self.ibl = None;
@@ -233,6 +238,9 @@ impl Forge3DRuntime {
         self.vt_registry.clear();
         self.disposed = true;
         self.memory.clear();
+        // Vector pipeline handles retain the browser device even after destroy.
+        // Reclaim expired entries now while preserving shared, live contexts.
+        vector::prune_cache();
     }
 
     /// Renders one display frame. While an offline session is open the display
@@ -1128,6 +1136,7 @@ mod tests {
             width: 1,
             height: 1,
             clear_color: [0.0, 0.0, 0.0, 1.0],
+            transmission_preview: None,
             diagnostics_enabled: false,
             disposed: true,
             max_texture_dimension_2d: 8192,

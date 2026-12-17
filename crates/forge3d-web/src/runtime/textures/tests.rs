@@ -189,7 +189,7 @@ fn textures_layout_has_six_entries_and_two_ledger_keys() {
         assert_eq!(entry.binding, index as u32);
     }
     assert_eq!(texture_memory_keys().len(), 2);
-    assert_eq!(FALLBACK_BYTES, 20);
+    assert_eq!(FALLBACK_BYTES, 24);
 }
 
 #[test]

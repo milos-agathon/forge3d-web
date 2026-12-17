@@ -18,6 +18,28 @@ pub(in crate::runtime) struct CaptureFrame {
     surface: bool,
 }
 impl CaptureFrame {
+    pub(super) fn retire_resize_targets(self) {
+        let targets = self.targets;
+        for target in [
+            targets.color,
+            targets.depth,
+            targets.id,
+            targets.motion,
+            targets.albedo,
+            targets.normal,
+            targets.overlay,
+            targets.depth_stencil,
+            targets.depth_ref,
+            targets.id_ref,
+            targets.motion_ref,
+        ] {
+            target.texture.destroy();
+        }
+        if let Some(source) = self.environment_source {
+            source.texture.destroy();
+        }
+    }
+
     pub fn new(runtime: &mut Forge3DRuntime, context: &GpuContext) -> Result<Self, WebError> {
         Self::create(runtime, context, true)
     }

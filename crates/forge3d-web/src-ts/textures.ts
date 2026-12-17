@@ -46,6 +46,13 @@ const SEMANTIC_KEYS = [
   "metallicRoughness",
   "occlusion",
   "emissive",
+  "clearcoat",
+  "clearcoatRoughness",
+  "clearcoatNormal",
+  "specular",
+  "specularColor",
+  "transmission",
+  "sheenColor", "sheenRoughness", "iridescence", "iridescenceThickness", "anisotropy", "thickness", "diffuseRoughness", "bump",
 ] as const;
 type SemanticKey = (typeof SEMANTIC_KEYS)[number];
 
@@ -55,12 +62,32 @@ const SEMANTIC_OF_KEY: Record<SemanticKey, TextureSemantic> = {
   metallicRoughness: "metallic-roughness",
   occlusion: "occlusion",
   emissive: "emissive",
+  clearcoat: "clearcoat",
+  clearcoatRoughness: "clearcoat-roughness",
+  clearcoatNormal: "clearcoat-normal",
+  specular: "specular",
+  specularColor: "specular-color",
+  transmission: "transmission",
+  sheenColor: "sheen-color",
+  sheenRoughness: "sheen-roughness",
+  iridescence: "iridescence",
+  iridescenceThickness: "iridescence-thickness",
+  anisotropy: "anisotropy",
+  thickness: "thickness",
+  diffuseRoughness: "diffuse-roughness",
+  bump: "bump",
 };
 
 const DATA_SEMANTICS: ReadonlySet<TextureSemantic> = new Set([
   "normal",
   "metallic-roughness",
   "occlusion",
+  "clearcoat",
+  "clearcoat-roughness",
+  "clearcoat-normal",
+  "specular",
+  "transmission",
+  "sheen-roughness", "iridescence", "iridescence-thickness", "anisotropy", "thickness", "diffuse-roughness", "bump",
 ]);
 
 const COMPRESSED_BLOCK_BYTES: Partial<Record<TextureFormat, number>> = {
@@ -575,6 +602,7 @@ function cloneImage(image: TextureImageSnapshot): TextureImageSnapshot {
 export class TextureSet {
   readonly #images = new Map<SemanticKey, TextureImageSnapshot>();
   readonly #sampler: Required<TextureSamplerConfig>;
+  readonly #samplers: NonNullable<TextureSetSnapshot["samplers"]> = {};
 
   constructor(input?: TextureSetInput) {
     const source =
@@ -590,6 +618,10 @@ export class TextureSet {
             })();
     this.#sampler = normalizeSampler(source.sampler, "material.textures.sampler");
     for (const key of SEMANTIC_KEYS) {
+      const override = source.samplers?.[key];
+      if (override !== undefined) {
+        this.#samplers[key] = normalizeSampler({ ...this.#sampler, ...override }, `material.textures.samplers.${key}`);
+      }
       const image = source[key];
       if (image === undefined) {
         continue;
@@ -606,6 +638,7 @@ export class TextureSet {
       throw invalid("material.textures must be an object", "material.textures");
     }
     const input: TextureSetInput = { sampler: snapshot.sampler };
+    if (snapshot.samplers) input.samplers = snapshot.samplers;
     for (const key of SEMANTIC_KEYS) {
       const image = snapshot[key];
       if (image !== undefined) {
@@ -628,6 +661,8 @@ export class TextureSet {
   snapshot(): TextureSetSnapshot {
     const snapshot: TextureSetSnapshot = { sampler: { ...this.#sampler } };
     for (const key of SEMANTIC_KEYS) {
+      const sampler = this.#samplers[key];
+      if (sampler) (snapshot.samplers ??= {})[key] = { ...sampler };
       const image = this.#images.get(key);
       if (image !== undefined) {
         snapshot[key] = cloneImage(image);
@@ -641,7 +676,7 @@ export class TextureSet {
   }
 
   estimatedGpuBytes(): number {
-    let total = 0;
+    let total = SEMANTIC_KEYS.slice(11).some(key => this.#images.has(key)) ? (SEMANTIC_KEYS.length - 11) * 5 * 4 : 0;
     for (const image of this.#images.values()) {
       for (const level of image.levels) {
         total += level.data.byteLength;
@@ -660,7 +695,8 @@ export class TextureSet {
 export function textureSetSnapshotGpuBytes(
   snapshot: TextureSetSnapshot,
 ): number {
-  let total = 0;
+  // Six optical map descriptors, each containing five u32 fields.
+  let total = SEMANTIC_KEYS.slice(11).some(key => snapshot[key]) ? (SEMANTIC_KEYS.length - 11) * 5 * 4 : 0;
   for (const key of SEMANTIC_KEYS) {
     const image = snapshot[key];
     if (image === undefined) {
@@ -673,27 +709,13 @@ export function textureSetSnapshotGpuBytes(
   return total;
 }
 
-export function textureSetsEqual(
-  a: TextureSetSnapshot,
-  b: TextureSetSnapshot,
-): boolean {
-  const samplerA = a.sampler;
-  const samplerB = b.sampler;
-  if (
-    typeof samplerA !== "object" ||
-    samplerA === null ||
-    typeof samplerB !== "object" ||
-    samplerB === null ||
-    samplerA.wrapU !== samplerB.wrapU ||
-    samplerA.wrapV !== samplerB.wrapV ||
-    samplerA.magFilter !== samplerB.magFilter ||
-    samplerA.minFilter !== samplerB.minFilter ||
-    samplerA.mipmapFilter !== samplerB.mipmapFilter ||
-    samplerA.maxAnisotropy !== samplerB.maxAnisotropy
-  ) {
-    return false;
-  }
+export function textureSetsEqual(a: TextureSetSnapshot, b: TextureSetSnapshot): boolean {
+  const sameSampler = (x: TextureSetSnapshot["sampler"], y: TextureSetSnapshot["sampler"]) =>
+    !!x && !!y && x.wrapU === y.wrapU && x.wrapV === y.wrapV && x.magFilter === y.magFilter &&
+    x.minFilter === y.minFilter && x.mipmapFilter === y.mipmapFilter && x.maxAnisotropy === y.maxAnisotropy;
+  if (!sameSampler(a.sampler, b.sampler)) return false;
   for (const key of SEMANTIC_KEYS) {
+    if (!sameSampler(a.samplers?.[key] ?? a.sampler, b.samplers?.[key] ?? b.sampler)) return false;
     const imageA = a[key];
     const imageB = b[key];
     if ((imageA === undefined) !== (imageB === undefined)) {

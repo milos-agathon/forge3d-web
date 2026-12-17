@@ -5,7 +5,8 @@ use forge3d_core::lighting::{
     PointLight, RectAreaLight, SoftLightFalloff, SpotLight, LTC_LUT_SIZE, MAX_LIGHTS,
 };
 use forge3d_core::materials::{
-    Material, MaterialSlot, MaterialState, PackedMaterial, MAX_MATERIALS,
+    Material, MaterialAlpha, MaterialRaster, MaterialSlot, MaterialState, PackedMaterial,
+    DEFAULT_MATERIALS, MAX_MATERIALS,
 };
 use forge3d_core::memory::MemoryCategory;
 use wgpu::util::DeviceExt;
@@ -20,7 +21,7 @@ pub(super) const LIGHTING_BUFFER_BYTES: u64 = (MAX_LIGHTS * std::mem::size_of::<
     + 64;
 pub(super) const LTC_TEXTURE_BYTES: u64 = 2 * (LTC_LUT_SIZE * LTC_LUT_SIZE * 16) as u64;
 pub(super) const MATERIAL_BUFFER_BYTES: u64 =
-    (MAX_MATERIALS as usize * std::mem::size_of::<PackedMaterial>()
+    (DEFAULT_MATERIALS as usize * std::mem::size_of::<PackedMaterial>()
         + std::mem::size_of::<forge3d_core::materials::MaterialUniform>()) as u64;
 pub(super) const LIGHTING_TOTAL_BYTES: u64 =
     LIGHTING_BUFFER_BYTES + LTC_TEXTURE_BYTES + MATERIAL_BUFFER_BYTES;
@@ -88,7 +89,7 @@ impl LightingResources {
             });
         let materials_buffer = context.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("forge3d-web-materials"),
-            size: (MAX_MATERIALS as usize * std::mem::size_of::<PackedMaterial>()) as u64,
+            size: u64::from(DEFAULT_MATERIALS) * std::mem::size_of::<PackedMaterial>() as u64,
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -194,6 +195,7 @@ impl LightingResources {
         &self,
         context: &forge3d_core::gpu::GpuContext,
         probe_buffer: Option<&wgpu::Buffer>,
+        materials_buffer: Option<&wgpu::Buffer>,
     ) -> (wgpu::BindGroupLayout, wgpu::BindGroup) {
         let layout = if probe_buffer.is_some() {
             &self.probe_bind_group_layout
@@ -207,11 +209,42 @@ impl LightingResources {
             &self.uniform_buffer,
             &self.ltc_lut_view,
             &self.ltc_sampler,
-            &self.materials_buffer,
+            materials_buffer.unwrap_or(&self.materials_buffer),
             &self.material_uniform_buffer,
             probe_buffer,
         );
         (layout.clone(), group)
+    }
+
+    pub(super) fn prepare_material_buffer(
+        &self,
+        context: &forge3d_core::gpu::GpuContext,
+        memory: &mut MemoryLedger,
+        state: &MaterialState,
+    ) -> Result<Option<wgpu::Buffer>, WebError> {
+        let slots = state.max_materials.max(DEFAULT_MATERIALS).next_power_of_two();
+        let bytes = u64::from(slots) * std::mem::size_of::<PackedMaterial>() as u64;
+        if bytes == self.materials_buffer.size() {
+            return Ok(None);
+        }
+        let limits = context.device.limits();
+        if bytes > u64::from(limits.max_storage_buffer_binding_size) || bytes > limits.max_buffer_size {
+            return Err(WebError::new(
+                Forge3DErrorCode::ResourceLimitExceeded,
+                "material table exceeds the device storage buffer limit",
+            ));
+        }
+        memory.replace(
+            MATERIAL_BUFFER_KEY,
+            MemoryCategory::Buffers,
+            bytes + std::mem::size_of::<forge3d_core::materials::MaterialUniform>() as u64,
+        )?;
+        Ok(Some(context.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("forge3d-web-materials"),
+            size: bytes,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        })))
     }
 
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
@@ -258,28 +291,22 @@ impl LightingResources {
         &mut self,
         context: &forge3d_core::gpu::GpuContext,
         state: &MaterialState,
+        buffer: Option<wgpu::Buffer>,
+        probes_enabled: bool,
     ) {
+        if let Some(buffer) = buffer {
+            self.materials_buffer = buffer;
+            (self.bind_group_layout, self.bind_group) = self.bind_group_for_probes(
+                context, probes_enabled.then_some(&self.probe_buffer), None,
+            );
+        }
         self.write_materials(context, state);
         self.material_state = state.clone();
     }
 
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
     fn write_materials(&self, context: &forge3d_core::gpu::GpuContext, state: &MaterialState) {
-        let mut packed = vec![
-            PackedMaterial {
-                brdf: 0,
-                effective_brdf: 0,
-                route_kind: 0,
-                flags: 0,
-                base_color: [0.0; 4],
-                surface: [0.0; 4],
-                lobes: [0.0; 4],
-            };
-            MAX_MATERIALS as usize
-        ];
-        for (slot, material) in packed.iter_mut().zip(state.pack_materials()) {
-            *slot = material;
-        }
+        let packed = state.pack_materials();
         context
             .queue
             .write_buffer(&self.materials_buffer, 0, bytemuck::cast_slice(&packed));
@@ -529,7 +556,7 @@ pub(super) fn apply_material_state(
             "Runtime GPU context is not available",
         )
     })?;
-    runtime.lighting.as_ref().ok_or_else(|| {
+    let lighting = runtime.lighting.as_ref().ok_or_else(|| {
         WebError::new(
             Forge3DErrorCode::RuntimeDisposed,
             "Runtime lighting resources are not available",
@@ -544,6 +571,13 @@ pub(super) fn apply_material_state(
         )?;
     }
     let mut planned = runtime.memory.clone();
+    let buffer = lighting.prepare_material_buffer(&context, &mut planned, state)?;
+    let scatter_blend = runtime.scatter.as_ref().is_some_and(|s| s.transparency_for(state));
+    if let Some(fx) = &runtime.postfx {
+        planned.replace(super::postfx::KEY, MemoryCategory::Textures, super::postfx::planned_bytes(
+            &fx.config, runtime.width, runtime.height, runtime.environment.is_some(), scatter_blend,
+        ))?;
+    }
     let textures = super::textures::build_texture_resources(
         &context,
         &planned,
@@ -565,11 +599,19 @@ pub(super) fn apply_material_state(
         .lighting
         .as_mut()
         .expect("lighting resources verified during material commit preparation");
-    lighting.commit_materials(&context, state);
+    let replaced_buffer = buffer.is_some();
+    let probes_enabled = runtime.probe_count > 0;
+    lighting.commit_materials(&context, state, buffer, probes_enabled);
+    let lighting_binding = replaced_buffer.then(|| (lighting.bind_group_layout.clone(), lighting.bind_group.clone()));
+    if let Some(scatter) = &mut runtime.scatter { scatter.set_transparency(scatter_blend); }
     super::textures::commit_textures(runtime, textures);
     if let (Some(scene), Some(ibl)) = (runtime.scene.as_mut(), runtime.ibl.as_ref()) {
         let textures = runtime.textures.as_ref().expect("textures committed");
-        scene.encode_bundles(&context, textures, ibl);
+        if let Some((layout, group)) = lighting_binding {
+            scene.set_lighting_binding(&context, layout, group, probes_enabled, textures, ibl);
+        } else {
+            scene.encode_bundles(&context, textures, ibl);
+        }
     }
     Ok(())
 }
@@ -613,9 +655,7 @@ pub(super) fn material_state_from_json(
     let _revision = mat_u64(object, "revision")?;
     let max_materials = mat_u64(object, "maxMaterials")?;
     if max_materials < 1 || max_materials > u64::from(MAX_MATERIALS) {
-        return Err(invalid(
-            "materials.maxMaterials must be an integer between 1 and 256",
-        ));
+        return Err(invalid(format!("materials.maxMaterials must be an integer between 1 and {MAX_MATERIALS}")));
     }
     let entries = object
         .get("materials")
@@ -628,6 +668,9 @@ pub(super) fn material_state_from_json(
             .ok_or_else(|| invalid("materials.materials entries must be objects"))?;
         let slot = mat_str(slot_object, "slot")?.to_string();
         let index = mat_u64(slot_object, "index")?;
+        if index >= max_materials {
+            return Err(invalid("materials slot index must be below maxMaterials"));
+        }
         let material_object = slot_object
             .get("material")
             .and_then(|value| value.as_object())
@@ -712,6 +755,69 @@ fn parse_material(
         subsurface: mat_f64_opt(object, "subsurface", 0.0)? as f32,
         anisotropy: mat_f64_opt(object, "anisotropy", 0.0)? as f32,
         flags: 0,
+        raster: parse_material_raster(object)?,
+    })
+}
+
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+fn parse_material_raster(object: &serde_json::Map<String, serde_json::Value>) -> Result<MaterialRaster, WebError> {
+    let choice = |key, choices: &[&str]| match object.get(key) {
+        None => Ok(None),
+        Some(value) => choices.iter().position(|&name| Some(name) == value.as_str()).map(Some)
+            .ok_or_else(|| invalid(format!("invalid material.{key}"))),
+    };
+    let boolean = |key| object.get(key).map(|value| value.as_bool()
+        .ok_or_else(|| invalid(format!("material.{key} must be a boolean")))).transpose();
+    fn vec_option<const N: usize>(object: &serde_json::Map<String, serde_json::Value>, key: &str) -> Result<Option<[f32; N]>, WebError> {
+        object.get(key).map(|value| {
+            let error = || invalid(format!("material.{key} must be a {N}-component vector"));
+            let components = value.as_array().filter(|values| values.len() == N).ok_or_else(error)?;
+            let mut result = [0.0; N];
+            for (target, source) in result.iter_mut().zip(components) {
+                *target = source.as_f64().ok_or_else(error)? as f32;
+            }
+            Ok(result)
+        }).transpose()
+    }
+    let alpha = choice("alphaMode", &["opaque", "mask", "blend"])?
+        .map_or(MaterialAlpha::Legacy, |index| [MaterialAlpha::Opaque, MaterialAlpha::Mask, MaterialAlpha::Blend][index]);
+    Ok(MaterialRaster {
+        alpha,
+        alpha_cutoff: mat_f64_opt(object, "alphaCutoff", 0.5)?.min(f64::from(f32::MAX)) as f32,
+        clearcoat_roughness: object.get("clearcoatRoughness").filter(|v| !v.is_null())
+            .map(|_| mat_f64_opt(object, "clearcoatRoughness", 0.0).map(|v| v as f32)).transpose()?,
+        clearcoat_normal_scale: mat_f64_opt(object, "clearcoatNormalScale", 1.0)? as f32,
+        specular_factor: mat_f64_opt(object, "specularFactor", 1.0)? as f32,
+        specular_color_factor: vec_option(object, "specularColorFactor")?.unwrap_or([1.0; 3]),
+        ior: mat_f64_opt(object, "ior", 1.5)? as f32,
+        transmission_factor: mat_f64_opt(object, "transmissionFactor", 0.0)? as f32,
+        sheen_color: vec_option(object, "sheenColorFactor")?.unwrap_or([0.0; 3]),
+        sheen_roughness: mat_f64_opt(object, "sheenRoughness", 0.0)? as f32,
+        iridescence: mat_f64_opt(object, "iridescenceFactor", 0.0)? as f32,
+        film_ior: mat_f64_opt(object, "iridescenceIor", 1.3)? as f32,
+        film_thickness: vec_option(object, "iridescenceThicknessRange")?.unwrap_or([100.0, 400.0]),
+        anisotropy_rotation: mat_f64_opt(object, "anisotropyRotation", 0.0)? as f32,
+        thickness: mat_f64_opt(object, "thicknessFactor", 0.0)? as f32,
+        attenuation_color: vec_option(object, "attenuationColor")?.unwrap_or([1.0; 3]),
+        attenuation_distance: object.get("attenuationDistance").filter(|v| !v.is_null())
+            .map(|_| mat_f64_opt(object, "attenuationDistance", 1.0).map(|v| v as f32)).transpose()?,
+        volume_scale: vec_option(object, "volumeScale")?.unwrap_or([1.0; 3]),
+        diffuse_roughness: mat_f64_opt(object, "diffuseRoughnessFactor", 0.0)? as f32,
+        bump_scale: mat_f64_opt(object, "bumpScale", 1.0)? as f32,
+        dispersion: mat_f64_opt(object, "dispersion", 0.0)? as f32,
+        display_aces: match object.get("displayToneMapping") {
+            None | Some(serde_json::Value::Null) => false,
+            Some(value) if value.as_str() == Some("aces") => true,
+            _ => return Err(invalid("material.displayToneMapping must be aces")),
+        },
+        environment_opt_in: boolean("environmentLighting")?.unwrap_or(false),
+        three_physical_environment: choice("environmentModel", &["three-physical"])?.is_some(),
+        double_sided: boolean("doubleSided")?,
+        emission: vec_option(object, "emissive")?,
+        normal_scale: vec_option(object, "normalScale")?.unwrap_or([1.0; 2]),
+        occlusion_strength: mat_f64_opt(object, "occlusionStrength", 1.0)? as f32,
+        unlit: boolean("unlit")?.unwrap_or(false),
+        coverage_marker: choice("coverageColor", &["black", "red"])?.map(|index| index == 1),
     })
 }
 
@@ -1143,11 +1249,11 @@ mod tests {
     #[test]
     fn lighting_byte_accounting_matches_the_gpu_layout() {
         assert_eq!(std::mem::size_of::<PackedLight>(), 112);
-        assert_eq!(std::mem::size_of::<PackedMaterial>(), 64);
+        assert_eq!(std::mem::size_of::<PackedMaterial>(), forge3d_core::materials::PACKED_MATERIAL_BYTES);
         assert_eq!(LIGHTING_BUFFER_BYTES, 64 * 112 + 32 + 64);
         assert_eq!(LTC_TEXTURE_BYTES, 2 * 64 * 64 * 16);
-        assert_eq!(MATERIAL_BUFFER_BYTES, 256 * 64 + 16);
-        assert_eq!(LIGHTING_TOTAL_BYTES, 154_736);
+        assert_eq!(MATERIAL_BUFFER_BYTES, 256 * 208 + 16);
+        assert_eq!(LIGHTING_TOTAL_BYTES, 191_600);
         assert_eq!(lighting_memory_keys().len(), 3);
     }
 
@@ -1358,7 +1464,7 @@ mod tests {
             assert!(material_state_from_json(&value).is_err());
         };
         reject(&|value| value["maxMaterials"] = serde_json::json!(0));
-        reject(&|value| value["maxMaterials"] = serde_json::json!(512));
+        reject(&|value| value["maxMaterials"] = serde_json::json!(MAX_MATERIALS + 1));
         reject(&|value| value["materials"] = serde_json::json!([]));
         reject(&|value| value["materials"][0]["index"] = serde_json::json!(3));
         reject(&|value| value["materials"][0]["material"]["brdf"] = serde_json::json!("custom"));

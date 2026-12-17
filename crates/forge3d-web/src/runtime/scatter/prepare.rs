@@ -5,9 +5,13 @@ impl ScatterResources {
         self.previous_time = Some(time);
     }
     pub(crate) fn transparent(&self) -> bool {
-        self.batches
-            .iter()
-            .any(|b| b.input.color[3] < 1.0 || b.input.terrain_blend.enabled)
+        self.uses_transparency
+    }
+    pub(crate) fn transparency_for(&self, materials: &MaterialState) -> bool {
+        self.batches.iter().any(|batch| transparent_batch(&batch.input, materials))
+    }
+    pub(crate) fn set_transparency(&mut self, enabled: bool) {
+        self.uses_transparency = enabled;
     }
     pub(crate) fn triangles(&self) -> u64 {
         self.batches
@@ -29,18 +33,19 @@ impl ScatterResources {
             .queue
             .write_buffer(&self.camera, 0, bytemuck::bytes_of(uniform));
         let features = crate::runtime::shader_variants::runtime_lighting_features(runtime)?
-            .with_capture_blend(self.transparent());
+            .with_capture_blend(runtime.transmission_preview.is_some() || self.transparent());
         let format = runtime.surface_state.as_ref().unwrap().config.format;
         if features != self.features || format != self.format {
             let layouts = [
                 &self.layout,
                 &runtime.lighting.as_ref().unwrap().bind_group_layout,
-                &runtime.textures.as_ref().unwrap().bind_group_layout,
+                &runtime.textures.as_ref().unwrap().scatter_bind_group_layout,
                 &runtime.ibl.as_ref().unwrap().bind_group_layout,
             ];
-            (self.pipeline, self.capture_shader) =
+            (self.pipeline, self.blended, self.capture_shader) =
                 pipelines(&context.device, layouts, features, format);
             self.primary.take();
+            self.blended_primary.take();
             self.surface.take();
             self.shadow.get_mut().take();
             self.features = features;
@@ -193,18 +198,19 @@ impl ScatterResources {
             },
             None => (self.fallback_height.clone(), self.fallback_pages.clone()),
         };
-        pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(1, &runtime.lighting.as_ref().unwrap().bind_group, &[]);
-        pass.set_bind_group(2, runtime.textures.as_ref().unwrap().bind_group_for(0), &[]);
+        let lighting = runtime.lighting.as_ref().unwrap();
+        pass.set_bind_group(1, &lighting.bind_group, &[]);
+        pass.set_bind_group(2, runtime.textures.as_ref().unwrap().scatter_bind_group_for(0), &[]);
         pass.set_bind_group(3, &runtime.ibl.as_ref().unwrap().bind_group, &[]);
         for batch in &self.batches {
+            pass.set_pipeline(if blend_without_depth(&batch.input, &lighting.material_state) { &self.blended } else { &self.pipeline });
             pass.set_bind_group(
                 2,
                 runtime
                     .textures
                     .as_ref()
                     .unwrap()
-                    .bind_group_for(batch.input.material_index),
+                    .scatter_bind_group_for(batch.input.material_index),
                 &[],
             );
             for draw in batch.levels.iter().chain(&batch.clusters) {
@@ -217,7 +223,8 @@ impl ScatterResources {
                     camera,
                     &draw.settings,
                     &height,
-                    &pages,
+                    Some(&pages),
+                    &draw.texture_uvs,
                 );
                 pass.set_bind_group(0, &binding, &[]);
                 draw.encode(pass);
@@ -229,11 +236,60 @@ impl ScatterResources {
         pass: &mut wgpu::RenderPass<'_>,
         runtime: &Forge3DRuntime,
         capture: Option<CapturePass>,
+        layer: ScatterLayer,
     ) {
-        let pipeline = match capture {
+        self.draw_batches(pass, runtime, capture, layer, None);
+    }
+
+    pub(crate) fn has_authored_coverage(&self, runtime: &Forge3DRuntime) -> bool {
+        let materials = &runtime.lighting.as_ref().expect("live lighting").material_state;
+        self.batches.iter().any(|batch| {
+            scatter_material(&batch.input, materials).is_some_and(|material| material.raster.alpha != MaterialAlpha::Legacy)
+                && batch.levels.iter().chain(&batch.clusters).any(|draw| draw.count != 0)
+        })
+    }
+
+    pub(crate) fn draw_sampled(
+        &self, pass: &mut wgpu::RenderPass<'_>, runtime: &Forge3DRuntime,
+        format: wgpu::TextureFormat, layer: ScatterLayer, linear: bool,
+    ) {
+        let device = &runtime.context.as_ref().expect("live context").device;
+        let mut cache = self.sampled.borrow_mut();
+        if cache.as_ref().is_none_or(|(f, features, was_linear, _)| *f != format || *features != self.features || *was_linear != linear) {
+            let layouts = [
+                &self.layout,
+                &runtime.lighting.as_ref().unwrap().bind_group_layout,
+                &runtime.textures.as_ref().unwrap().scatter_bind_group_layout,
+                &runtime.ibl.as_ref().unwrap().bind_group_layout,
+            ];
+            let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("scatter-sampled-coverage"),
+                source: wgpu::ShaderSource::Wgsl(shader::output_shader(self.features, linear, 0.0).into()),
+            });
+            let pipelines = [true, false].map(|depth_write| {
+                pipeline::create(device, layouts, &shader, format, None, false, depth_write, 4)
+            });
+            *cache = Some((format, self.features, linear, pipelines));
+        }
+        self.draw_batches(pass, runtime, None, layer, Some(&cache.as_ref().unwrap().3));
+    }
+
+    fn draw_batches(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        runtime: &Forge3DRuntime,
+        capture: Option<CapturePass>,
+        layer: ScatterLayer,
+        sampled: Option<&[wgpu::RenderPipeline; 2]>,
+    ) {
+        let lighting = runtime.lighting.as_ref().unwrap();
+        let pipeline = |blended| match capture {
+            None if sampled.is_some() => &sampled.unwrap()[usize::from(blended)],
+            None if blended => &self.blended,
             None => &self.pipeline,
             Some(which) => {
                 let cached = match which {
+                    CapturePass::Primary if blended => &self.blended_primary,
                     CapturePass::Primary => &self.primary,
                     CapturePass::Surface => &self.surface,
                 };
@@ -242,30 +298,36 @@ impl ScatterResources {
                         &runtime.context.as_ref().expect("live context").device,
                         [
                             &self.layout,
-                            &runtime.lighting.as_ref().unwrap().bind_group_layout,
-                            &runtime.textures.as_ref().unwrap().bind_group_layout,
+                            &lighting.bind_group_layout,
+                            &runtime.textures.as_ref().unwrap().scatter_bind_group_layout,
                             &runtime.ibl.as_ref().unwrap().bind_group_layout,
                         ],
                         &self.capture_shader,
                         self.format,
                         Some(which),
                         self.features.capture_blend(),
+                        !blended || which == CapturePass::Surface,
+                        1,
                     )
                 })
             }
         };
-        pass.set_pipeline(pipeline);
-        pass.set_bind_group(1, &runtime.lighting.as_ref().unwrap().bind_group, &[]);
-        pass.set_bind_group(2, runtime.textures.as_ref().unwrap().bind_group_for(0), &[]);
+        pass.set_bind_group(1, &lighting.bind_group, &[]);
+        pass.set_bind_group(2, runtime.textures.as_ref().unwrap().scatter_bind_group_for(0), &[]);
         pass.set_bind_group(3, &runtime.ibl.as_ref().unwrap().bind_group, &[]);
         for b in &self.batches {
+            let blended = blend_without_depth(&b.input, &lighting.material_state);
+            if !layer.includes(blended, transmissive(&b.input, &lighting.material_state)) {
+                continue;
+            }
+            pass.set_pipeline(pipeline(blended));
             pass.set_bind_group(
                 2,
                 runtime
                     .textures
                     .as_ref()
                     .unwrap()
-                    .bind_group_for(b.input.material_index),
+                    .scatter_bind_group_for(b.input.material_index),
                 &[],
             );
             for d in b.levels.iter().chain(&b.clusters) {
@@ -286,7 +348,7 @@ fn upload(
     instances: &[Instance],
     height: &wgpu::TextureView,
     pages: &wgpu::TextureView,
-    settings: Settings,
+    mut settings: Settings,
 ) {
     draw.count = instances.len() as u32;
     if instances.is_empty() {
@@ -295,6 +357,7 @@ fn upload(
     context
         .queue
         .write_buffer(&draw.instances, 0, bytemuck::cast_slice(instances));
+    settings.blend[3] = draw.texture_uv_lanes as f32;
     context
         .queue
         .write_buffer(&draw.settings, 0, bytemuck::bytes_of(&settings));
@@ -304,7 +367,8 @@ fn upload(
         camera,
         &draw.settings,
         height,
-        pages,
+        Some(pages),
+        &draw.texture_uvs,
     );
 }
 fn settings(

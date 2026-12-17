@@ -16,7 +16,9 @@ use crate::error::{Forge3DErrorCode, WebError};
 mod tests;
 
 pub(super) const IBL_SOURCE_MAX_DIMENSION: u32 = 16384;
-pub(super) const IBL_UNIFORM_BYTES: u64 = 32;
+mod gltf_dfg;
+
+pub(super) const IBL_UNIFORM_BYTES: u64 = std::mem::size_of::<IblUniform>() as u64;
 const IBL_COMPUTE_SHADER: &str = include_str!("ibl_compute.wgsl");
 pub(super) const IBL_TEXTURES_LEDGER_KEY: &str = "ibl:textures";
 pub(super) const IBL_UNIFORM_LEDGER_KEY: &str = "ibl:uniform";
@@ -211,6 +213,7 @@ pub(super) struct ParsedIbl {
     /// `native`: every prefilter pass reads the last mip's parameters, as the
     /// native renderer's shared uniform buffer does; `per-mip` otherwise.
     pub native_prefilter: bool,
+    pub only_opted_in_materials: bool,
     pub prepared: Option<ParsedIblPrepared>,
 }
 
@@ -392,6 +395,7 @@ fn build_parsed_ibl(
         requested_quality,
         effective_quality,
         native_prefilter,
+        only_opted_in_materials: false,
         prepared,
     })
 }
@@ -457,7 +461,10 @@ pub(super) fn ibl_from_json(value: &serde_json::Value) -> Result<Option<ParsedIb
         native_prefilter,
         prepared,
     )
-    .map(Some)
+    .map(|mut parsed| {
+        parsed.only_opted_in_materials = value.get("onlyOptedInMaterials").and_then(|v| v.as_bool()).unwrap_or(false);
+        Some(parsed)
+    })
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -733,6 +740,10 @@ pub(super) fn ibl_from_js(value: &JsValue) -> Result<Option<ParsedIbl>, WebError
         effective_quality,
         prepared.is_some(),
     )?;
+    let scope = js_property(value, "onlyOptedInMaterials")?;
+    let only_opted_in = if scope.is_null() || scope.is_undefined() { false } else {
+        scope.as_bool().ok_or_else(|| invalid("ibl.onlyOptedInMaterials must be boolean"))?
+    };
     build_parsed_ibl(
         width,
         height,
@@ -745,7 +756,10 @@ pub(super) fn ibl_from_js(value: &JsValue) -> Result<Option<ParsedIbl>, WebError
         native_prefilter,
         prepared,
     )
-    .map(Some)
+    .map(|mut parsed| {
+        parsed.only_opted_in_materials = only_opted_in;
+        Some(parsed)
+    })
 }
 
 #[repr(C)]
@@ -757,6 +771,7 @@ pub(super) struct IblUniform {
     pub intensity: f32,
     pub rotation_radians: f32,
     pub _pad1: [f32; 2],
+    pub physical_dfg: [[u32; 4]; 64],
 }
 
 #[repr(C)]
@@ -879,14 +894,16 @@ fn ibl_uniform(
     specular_mip_count: u32,
     intensity: f32,
     rotation_degrees: f32,
+    only_opted_in_materials: bool,
 ) -> IblUniform {
     IblUniform {
         enabled,
         specular_mip_count,
-        _pad0: [0; 2],
+        _pad0: [u32::from(only_opted_in_materials), 0],
         intensity: intensity.max(0.0),
         rotation_radians: rotation_degrees.to_radians(),
         _pad1: [0.0; 2],
+        physical_dfg: gltf_dfg::TABLE,
     }
 }
 
@@ -1108,7 +1125,7 @@ impl IblResources {
             irradiance,
             brdf_lut,
             IBL_FALLBACK_TEXTURE_BYTES,
-            ibl_uniform(0, 1, 0.0, 0.0),
+            ibl_uniform(0, 1, 0.0, 0.0, false),
             shadows,
         )
     }
@@ -1195,6 +1212,7 @@ fn build_prepared_ibl(
             prepared.specular_mip_count,
             parsed.intensity,
             parsed.rotation_degrees,
+            parsed.only_opted_in_materials,
         ),
         shadows,
     ))
@@ -1360,6 +1378,17 @@ fn store_brdf_lut(device: &wgpu::Device, size: u32, samples: u32, texture: &wgpu
             samples,
             texture: texture.clone(),
         });
+    });
+}
+
+// Retire only the matching cache entry. Other contexts own their own LUT
+// handles. Dropping this extra reference must not destroy a shared texture.
+pub(super) fn retire_brdf_lut(device: &wgpu::Device) {
+    BRDF_LUT_CACHE.with(|cache| {
+        let mut entry = cache.borrow_mut();
+        if entry.as_ref().is_some_and(|lut| lut.device == *device) {
+            entry.take();
+        }
     });
 }
 
@@ -1905,6 +1934,7 @@ pub(super) fn build_ibl_resources(
                         selection.spec.specular_mips,
                         ibl.intensity,
                         ibl.rotation_degrees,
+                        ibl.only_opted_in_materials,
                     ),
                     shadows,
                 ))
@@ -2255,6 +2285,7 @@ pub(super) async fn precompute_ibl_runtime(
             selection.spec.specular_mips,
             parsed.intensity,
             parsed.rotation_degrees,
+            parsed.only_opted_in_materials,
         ),
         runtime.shadows.as_ref().ok_or_else(|| {
             WebError::new(

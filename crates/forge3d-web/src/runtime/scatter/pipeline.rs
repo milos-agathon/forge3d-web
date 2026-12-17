@@ -14,10 +14,8 @@ const VERTEX_BUFFERS: [wgpu::VertexBufferLayout<'static>; 2] = [
         attributes: &INSTANCE_ATTRIBUTES,
     },
 ];
-pub(super) fn camera_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
-    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("scatter-camera-layout"),
-        entries: &[
+pub(super) fn camera_layout(device: &wgpu::Device, transmission: bool) -> wgpu::BindGroupLayout {
+    let mut entries = vec![
             uniform(0),
             uniform(1),
             wgpu::BindGroupLayoutEntry {
@@ -40,7 +38,25 @@ pub(super) fn camera_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
                 },
                 count: None,
             },
-        ],
+                wgpu::BindGroupLayoutEntry {
+                    binding: 4,
+                    visibility: wgpu::ShaderStages::VERTEX,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+        ];
+    if transmission {
+        // Optical scatter reads the copied scene colour at binding 2.
+        // Dropping both terrain inputs leaves a slot for the transmission map.
+        entries.retain(|entry| entry.binding != 3);
+    }
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("scatter-camera-layout"),
+        entries: &entries,
     })
 }
 fn uniform(binding: u32) -> wgpu::BindGroupLayoutEntry {
@@ -62,6 +78,8 @@ pub(super) fn create(
     format: wgpu::TextureFormat,
     capture: Option<CapturePass>,
     blend: bool,
+    write_depth: bool,
+    samples: u32,
 ) -> wgpu::RenderPipeline {
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("scatter-layout"),
@@ -102,12 +120,12 @@ pub(super) fn create(
         },
         depth_stencil: Some(wgpu::DepthStencilState {
             format: DEPTH_FORMAT,
-            depth_write_enabled: Some(true),
+            depth_write_enabled: Some(write_depth),
             depth_compare: Some(wgpu::CompareFunction::LessEqual),
             stencil: Default::default(),
             bias: Default::default(),
         }),
-        multisample: Default::default(),
+        multisample: wgpu::MultisampleState { count: samples, ..Default::default() },
         multiview_mask: None,
         cache: None,
     })

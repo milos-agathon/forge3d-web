@@ -12,6 +12,10 @@ pub(super) use picking::{read_pick_map, read_projection};
 pub(super) use render::{encode, encode_capture};
 use serde::Deserialize;
 use wgpu::BindingResource as B;
+pub(super) fn prune_cache() {
+    gpu::prune();
+}
+
 pub(super) const KEY: &str = "vectors:textures";
 pub(super) const BUFFER_KEY: &str = "vectors:buffers";
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -261,6 +265,23 @@ pub(super) fn prepare_resize(
     )
 }
 impl Resources {
+    pub(super) fn retire_resize_targets(self) {
+        for target in [
+            self.accum,
+            self.opaque,
+            self.reveal,
+            self.id,
+            self.depth,
+            self.world,
+            self.background,
+            self.background16,
+            self.highlight_overlay,
+            self.highlight_tint,
+        ] {
+            target.texture.destroy();
+        }
+    }
+
     pub(super) fn packet(&self) -> &Packet {
         &self.packet
     }

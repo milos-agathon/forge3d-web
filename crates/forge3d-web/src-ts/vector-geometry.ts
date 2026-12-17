@@ -57,7 +57,7 @@ export function compileVectorPacket(source: VectorLayers | VectorSnapshot, terra
                 throw vectorInvalid("cannot drape onto nodata"); return [p[0], (q.elevation - dataset.domain[0]) * dataset.exaggeration + s.drapeOffset, p[2]]; };
             const tileX = atlas ? s.atlasTile % (atlas.width / atlas.tileSize) : 0, tileY = atlas ? Math.floor(s.atlasTile / (atlas.width / atlas.tileSize)) : 0;
             const uvrect = atlas ? [tileX * atlas.tileSize / atlasWidth, (atlasY + tileY * atlas.tileSize) / atlasHeight, atlas.tileSize / atlasWidth, atlas.tileSize / atlasHeight] : [0, 0, 1, 1];
-            const emit = (p: P, prev: P, next: P, expand: number, offset: number[], uv: number[], shape: number, elevation = 0) => { vertices.push([...p, elevation, ...prev, expand, ...next, s.miterLimit, ...offset, ...uv, ...color, feature.id, shape, 0, 0, ...uvrect, s.depthBias, s.lodThreshold, .5 / atlasWidth, .5 / atlasHeight]); };
+            const emit = (p: P, prev: P, next: P, expand: number, offset: number[], uv: number[], shape: number, elevation = 0, tint = color) => { vertices.push([...p, elevation, ...prev, expand, ...next, s.miterLimit, ...offset, ...uv, ...tint, feature.id, shape, 0, 0, ...uvrect, s.depthBias, s.lodThreshold, .5 / atlasWidth, .5 / atlasHeight]); };
             const point = (p: P, size: number, shape: number) => { for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]])
                 emit(p, p, p, 1, [x! * (size / 2 + 1), y! * (size / 2 + 1)], [x! * (1 + 2 / size), y! * (1 + 2 / size)], shape); };
             if (feature.kind === "point")
@@ -119,18 +119,26 @@ export function compileVectorPacket(source: VectorLayers | VectorSnapshot, terra
                         }
                 }
             }
-            if (feature.kind === "polygon") {
+            if (feature.kind === "polygon" && feature.shadedVertices) {
+                const data = feature.shadedVertices;
+                for (let i = 0; i < data.length; i += 6) {
+                    const p: P = [data[i]!, data[i+1]!, data[i+2]!];
+                    emit(p, p, p, 0, [0, 0], [0, 1], 0, 0,
+                        [data[i+3]!, data[i+4]!, data[i+5]!, color[3]!]);
+                }
+            } else if (feature.kind === "polygon") {
+                // Shape zero shares the triangle pipeline with line joins. Its unused UV.y identifies polygon coverage.
                 const midpoint = (a: P, b: P): P => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
                 const roof = (a: P, b: P, c: P, level: number): void => {
                     if (level === 0) {
                         for (const source of [a, b, c]) {
                             const p = drape(source);
-                            emit(p, p, p, 0, [0, 0], [0, 0], 0, s.extrusion);
+                            emit(p, p, p, 0, [0, 0], [0, 1], 0, s.extrusion);
                         }
                         if (s.extrusion > 0)
                             for (const source of [c, b, a]) {
                                 const p = drape(source);
-                                emit(p, p, p, 0, [0, 0], [0, 0], 0, 0);
+                                emit(p, p, p, 0, [0, 0], [0, 1], 0, 0);
                             }
                         return;
                     }
@@ -153,7 +161,7 @@ export function compileVectorPacket(source: VectorLayers | VectorSnapshot, terra
                                     P,
                                     number
                                 ][])
-                                    emit(p, p, p, 0, [0, 0], [0, 0], 0, e);
+                                    emit(p, p, p, 0, [0, 0], [0, 1], 0, e);
                             }
                         }
             }

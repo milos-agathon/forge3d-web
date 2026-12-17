@@ -20,6 +20,25 @@ fn forge3d_f0(base_color: vec3<f32>, metallic: f32) -> vec3<f32> {
     return vec3<f32>(0.04) + (base_color - vec3<f32>(0.04)) * metallic;
 }
 
+fn forge3d_dielectric_reflectance(ior: f32) -> f32 {
+    let ratio = (ior - 1.0) / (ior + 1.0);
+    return ratio * ratio;
+}
+
+fn forge3d_weighted_f0(base_color: vec3f, metallic: f32, weight: f32, color: vec3f, reflectance: f32) -> vec3f {
+    let dielectric = min(reflectance * color, vec3f(1.0)) * weight;
+    return mix(dielectric, base_color, metallic);
+}
+
+fn forge3d_grazing_weight(metallic: f32, weight: f32) -> f32 {
+    return 1.0 - (1.0 - weight) * (1.0 - metallic);
+}
+
+fn forge3d_diffuse_fresnel(fresnel: vec3f, dielectric_fresnel: vec3f, color: vec3f) -> vec3f {
+    if all(color == vec3f(1.0)) { return fresnel; }
+    return vec3f(max(dielectric_fresnel.r, max(dielectric_fresnel.g, dielectric_fresnel.b)));
+}
+
 fn forge3d_schlick(cos_theta: f32, f0: vec3<f32>) -> vec3<f32> {
     let factor = pow(1.0 - forge3d_saturate(cos_theta), 5.0);
     return f0 + factor * (vec3<f32>(1.0) - f0);
@@ -54,6 +73,10 @@ fn forge3d_cook_torrance(
     v: vec3<f32>,
     l: vec3<f32>,
     beckmann: bool,
+    specular_factor: f32,
+    specular_color: vec3f,
+    reflectance: f32,
+    transmission: f32,
 ) -> vec3<f32> {
     let h = forge3d_half_vector(v, l);
     let ndoth = forge3d_saturate(dot(n, h));
@@ -66,10 +89,15 @@ fn forge3d_cook_torrance(
     }
     let k = max(surface.y, 1e-3) * 0.5;
     let g = min(forge3d_smith_g1(ndotl, k) * forge3d_smith_g1(ndotv, k), 1.0);
-    let f = forge3d_schlick(vdoth, forge3d_f0(base_color, surface.x));
+    let f0 = forge3d_weighted_f0(base_color, surface.x, specular_factor, specular_color, reflectance);
+    let grazing = forge3d_grazing_weight(surface.x, specular_factor);
+    let fresnel_weight = pow(1.0 - vdoth, 5.0);
+    let f = mix(f0, vec3f(grazing), fresnel_weight);
+    let dielectric_f0 = forge3d_weighted_f0(base_color, 0.0, specular_factor, specular_color, reflectance);
+    let dielectric_f = mix(dielectric_f0, vec3f(specular_factor), fresnel_weight);
     let spec_scale = (d * g) / (4.0 * ndotv * ndotl);
-    let diffuse = forge3d_diffuse_lambert(base_color, surface.x);
-    return diffuse * (vec3<f32>(1.0) - f) + f * spec_scale;
+    let diffuse = forge3d_diffuse_lambert(base_color, surface.x) * (1.0 - transmission);
+    return diffuse * (vec3f(1.0) - forge3d_diffuse_fresnel(f, dielectric_f, specular_color)) + f * spec_scale;
 }
 
 fn forge3d_oren_nayar(
@@ -242,6 +270,10 @@ fn forge3d_eval_brdf(
     n: vec3<f32>,
     v: vec3<f32>,
     l: vec3<f32>,
+    specular_factor: f32,
+    specular_color: vec3f,
+    reflectance: f32,
+    transmission: f32,
 ) -> vec3<f32> {
     switch model {
         // #if brdf_0
@@ -266,12 +298,12 @@ fn forge3d_eval_brdf(
         // #endif
         // #if brdf_4
         case 4u: {
-            return forge3d_cook_torrance(base_color, surface, n, v, l, false);
+            return forge3d_cook_torrance(base_color, surface, n, v, l, false, specular_factor, specular_color, reflectance, transmission);
         }
         // #endif
         // #if brdf_5
         case 5u: {
-            return forge3d_cook_torrance(base_color, surface, n, v, l, true);
+            return forge3d_cook_torrance(base_color, surface, n, v, l, true, specular_factor, specular_color, reflectance, transmission);
         }
         // #endif
         // #if brdf_6

@@ -270,6 +270,7 @@ pub(super) fn prepare(
     runtime: &Forge3DRuntime,
     snapshot: Option<&Compiled>,
     memory: &mut super::memory::MemoryLedger,
+    materials_buffer: Option<&wgpu::Buffer>,
 ) -> Result<Prepared, WebError> {
     let context = runtime
         .context
@@ -322,7 +323,7 @@ pub(super) fn prepare(
         .lighting
         .as_ref()
         .unwrap()
-        .bind_group_for_probes(context, snapshot.map(|_| &buffer));
+        .bind_group_for_probes(context, snapshot.map(|_| &buffer), materials_buffer);
     Ok(Prepared {
         buffer,
         layout,
@@ -373,7 +374,7 @@ pub(super) fn set(
 ) -> Result<(), WebError> {
     let snapshot = parse(value)?;
     let mut memory = runtime.memory.clone();
-    let prepared = prepare(runtime, snapshot.as_ref(), &mut memory)?;
+    let prepared = prepare(runtime, snapshot.as_ref(), &mut memory, None)?;
     commit(runtime, prepared);
     runtime.memory = memory;
     Ok(())

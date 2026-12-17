@@ -24,7 +24,7 @@ pub(crate) fn encode(
                 runtime.width,
                 runtime.height,
                 runtime.environment.is_some(),
-                runtime.scatter.as_ref().is_some_and(|s| s.transparent()),
+                super::super::shader_variants::capture_uses_half_precision(runtime),
             );
             runtime
                 .memory

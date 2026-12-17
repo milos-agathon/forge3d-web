@@ -5,7 +5,7 @@ export const CODEC_CATALOG: readonly CodecDescriptor[] = [
     "id": "geotiff",
     "format": "tiff",
     "owner": "W08",
-    "revision": "dd8048d4c17efa2a0dc5448feea836b7f53e474e8afcb4e93f44b17b6644add3",
+    "revision": "daf86b74c8da6fa4311c642bf40c5471a6173150d923f434ed54161f76f18642",
     "dependencies": [
       {
         "id": "geotiff",
@@ -18,7 +18,7 @@ export const CODEC_CATALOG: readonly CodecDescriptor[] = [
     "id": "laz-perf",
     "format": "laz",
     "owner": "W16",
-    "revision": "e921b3928187aa02e53a36e4269351e9c42b7a8d8a1eb7c32069fc59e14eec1b",
+    "revision": "e7b2540972d1af86a906cfb9ca6cd224a4c48619d7fd4aa5170952c67469a2f7",
     "dependencies": [
       {
         "id": "laz-perf",
@@ -31,7 +31,7 @@ export const CODEC_CATALOG: readonly CodecDescriptor[] = [
     "id": "ktx2-basis",
     "format": "ktx2",
     "owner": "W04",
-    "revision": "3fc05cafa8254ab82e058925a444d15ad412f7c392534ef5c0cd957a0883688f",
+    "revision": "093fc30b874b733a1b62d51f3b225a97619cd593c5ab574ed0fc221237d503a8",
     "dependencies": [
       {
         "id": "ktx-parse",
@@ -49,14 +49,14 @@ export const CODEC_CATALOG: readonly CodecDescriptor[] = [
     "id": "radiance-rgbe",
     "format": "hdr",
     "owner": "W04/W15",
-    "revision": "0fad09d8e145d4b9f1bbf5480fd45731317304d2b7487f2839477c31d689e397",
+    "revision": "2dd9ad2419d8597a1add9fc73cef623b71070e13ee8c96eab52825f26b3bc2c2",
     "dependencies": []
   },
   {
     "id": "exr-wasm",
     "format": "exr",
     "owner": "W06",
-    "revision": "62407ac9c59ccc20393220a8c67f60187b212010e84e814217041d6d0a0b824e",
+    "revision": "5e99dfd2d11ac6eb5b50f219a600c316f973ffe71b5f058d8ffd834872eb5526",
     "dependencies": [
       {
         "id": "exr",
@@ -69,15 +69,15 @@ export const CODEC_CATALOG: readonly CodecDescriptor[] = [
     "id": "gltf2",
     "format": "glb",
     "owner": "W15",
-    "revision": "0fad09d8e145d4b9f1bbf5480fd45731317304d2b7487f2839477c31d689e397",
+    "revision": "2dd9ad2419d8597a1add9fc73cef623b71070e13ee8c96eab52825f26b3bc2c2",
     "dependencies": []
   },
   {
     "id": "mapbox-glyph-pbf",
     "format": "glyph-pbf",
     "owner": "W13/W19",
-    "revision": "0fad09d8e145d4b9f1bbf5480fd45731317304d2b7487f2839477c31d689e397",
+    "revision": "2dd9ad2419d8597a1add9fc73cef623b71070e13ee8c96eab52825f26b3bc2c2",
     "dependencies": []
   }
 ];
-export const DENOISER_REVISION = 'e72cced36b2b06f71ae4677a695d23b6707d9581d74785533e731f490c3aad8e';
+export const DENOISER_REVISION = '5748424c84031782fb73676056022420c5cd7db1e80f6ef527404842674aa875';

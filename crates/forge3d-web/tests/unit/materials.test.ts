@@ -172,7 +172,7 @@ describe("MaterialCollection", () => {
   });
 
   it("validates maxMaterials bounds", () => {
-    for (const bad of [0, 257, 1.5, Number.NaN, -1]) {
+    for (const bad of [0, 1_048_577, 1.5, Number.NaN, -1]) {
       expect(() => new MaterialCollection(bad)).toThrowError(Forge3DError);
     }
     expect(new MaterialCollection(1).maxMaterials).toBe(1);
@@ -376,8 +376,8 @@ describe("MaterialCollection", () => {
     ).toThrowError(Forge3DError);
   });
 
-  it("estimates gpu bytes as maxMaterials*64+16", () => {
-    expect(new MaterialCollection().estimatedGpuBytes()).toBe(256 * 64 + 16);
-    expect(new MaterialCollection(8).estimatedGpuBytes()).toBe(8 * 64 + 16);
+  it("estimates gpu bytes as maxMaterials*208+16", () => {
+    expect(new MaterialCollection().estimatedGpuBytes()).toBe(256 * 208 + 16);
+    expect(new MaterialCollection(8).estimatedGpuBytes()).toBe(8 * 208 + 16);
   });
 });

@@ -96,12 +96,10 @@ pub(super) fn group(
     camera: &wgpu::Buffer,
     settings: &wgpu::Buffer,
     height: &wgpu::TextureView,
-    pages: &wgpu::TextureView,
+    pages: Option<&wgpu::TextureView>,
+    texture_uvs: &wgpu::Buffer,
 ) -> wgpu::BindGroup {
-    device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("scatter-draw"),
-        layout,
-        entries: &[
+    let mut entries = vec![
             wgpu::BindGroupEntry {
                 binding: 0,
                 resource: camera.as_entire_binding(),
@@ -114,11 +112,15 @@ pub(super) fn group(
                 binding: 2,
                 resource: wgpu::BindingResource::TextureView(height),
             },
-            wgpu::BindGroupEntry {
-                binding: 3,
-                resource: wgpu::BindingResource::TextureView(pages),
-            },
-        ],
+            wgpu::BindGroupEntry { binding: 4, resource: texture_uvs.as_entire_binding() },
+        ];
+    if let Some(pages) = pages {
+        entries.push(wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(pages) });
+    }
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("scatter-draw"),
+        layout,
+        entries: &entries,
     })
 }
 pub(super) fn draw(
@@ -127,6 +129,7 @@ pub(super) fn draw(
     camera: &wgpu::Buffer,
     height: &wgpu::TextureView,
     pages: &wgpu::TextureView,
+    fallback_uvs: &wgpu::Buffer,
     mesh: &ScatterMesh,
     color: [f32; 4],
     material_index: u32,
@@ -140,7 +143,8 @@ pub(super) fn draw(
         .map(|(index, (p, n))| LitVertex {
             position: p.try_into().unwrap(),
             normal: n.try_into().unwrap(),
-            color,
+            color: mesh.colors.get(index * 4..index * 4 + 4).map_or(color, |rgba|
+                std::array::from_fn(|channel| rgba[channel] * color[channel])),
             uv: mesh
                 .uvs
                 .get(index * 2..index * 2 + 2)
@@ -182,12 +186,24 @@ pub(super) fn draw(
         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
-    let bind = group(&context.device, layout, camera, &settings, height, pages);
+    let texture_uv_lanes = (mesh.texture_uvs.len() / vertices.len() / 4) as u32;
+    let texture_uvs = if texture_uv_lanes != 0 {
+        context.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("scatter-texture-uvs"),
+            contents: bytemuck::cast_slice(&mesh.texture_uvs),
+            usage: wgpu::BufferUsages::STORAGE,
+        })
+    } else {
+        fallback_uvs.clone()
+    };
+    let bind = group(&context.device, layout, camera, &settings, height, Some(pages), &texture_uvs);
     Draw {
         vertex,
         index,
         instances,
         settings,
+        texture_uvs,
+        texture_uv_lanes,
         group: bind,
         index_count: mesh.indices.len() as u32,
         count: 0,
@@ -203,7 +219,7 @@ pub(super) fn pipelines(
     layouts: [&wgpu::BindGroupLayout; 4],
     features: ShaderFeatures,
     format: wgpu::TextureFormat,
-) -> (wgpu::RenderPipeline, wgpu::ShaderModule) {
+) -> (wgpu::RenderPipeline, wgpu::RenderPipeline, wgpu::ShaderModule) {
     let normal = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("scatter-shader"),
         source: wgpu::ShaderSource::Wgsl(shader::shader(features).into()),
@@ -220,6 +236,18 @@ pub(super) fn pipelines(
             format,
             None,
             features.capture_blend(),
+            true,
+            1,
+        ),
+        pipeline::create(
+            device,
+            layouts,
+            &normal,
+            format,
+            None,
+            features.capture_blend(),
+            false,
+            1,
         ),
         capture,
     )

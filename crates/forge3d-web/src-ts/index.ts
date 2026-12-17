@@ -132,6 +132,8 @@ export interface Forge3DRuntimeOptions {
   height?: number;
   devicePixelRatio?: number;
   clearColor?: [number, number, number, number];
+  /** Linear light behind a transparent preview canvas and its display exposure compensation. */
+  transmissionPreview?: { backgroundColor: [number, number, number]; exposureScale: number };
   alphaMode?: "opaque" | "premultiplied";
   colorSpace?: "srgb";
   diagnostics?: boolean;
@@ -2009,7 +2011,13 @@ export type TextureSemantic =
   | "normal"
   | "metallic-roughness"
   | "occlusion"
-  | "emissive";
+  | "emissive"
+  | "clearcoat"
+  | "clearcoat-roughness"
+  | "clearcoat-normal"
+  | "specular"
+  | "specular-color"
+  | "transmission" | "sheen-color" | "sheen-roughness" | "iridescence" | "iridescence-thickness" | "anisotropy" | "thickness" | "diffuse-roughness" | "bump";
 export type TextureColorSpace = "srgb" | "linear";
 export type TextureFormat =
   | "rgba8unorm"
@@ -2069,13 +2077,31 @@ export interface TextureImageSnapshot {
   sourceFormat: "raw" | "ktx2" | "basis";
   effectiveQuality: TextureEffectiveQuality;
 }
+export type TextureMaterialSlot = "baseColor" | "normal" | "metallicRoughness" | "occlusion" | "emissive"
+  | "clearcoat" | "clearcoatRoughness" | "clearcoatNormal" | "specular" | "specularColor" | "transmission"
+  | "sheenColor" | "sheenRoughness" | "iridescence" | "iridescenceThickness" | "anisotropy" | "thickness" | "diffuseRoughness" | "bump";
 export interface TextureSetInput {
   baseColor?: TextureImageInput | TextureImageSnapshot;
   normal?: TextureImageInput | TextureImageSnapshot;
   metallicRoughness?: TextureImageInput | TextureImageSnapshot;
   occlusion?: TextureImageInput | TextureImageSnapshot;
   emissive?: TextureImageInput | TextureImageSnapshot;
+  clearcoat?: TextureImageInput | TextureImageSnapshot;
+  clearcoatRoughness?: TextureImageInput | TextureImageSnapshot;
+  clearcoatNormal?: TextureImageInput | TextureImageSnapshot;
+  specular?: TextureImageInput | TextureImageSnapshot;
+  specularColor?: TextureImageInput | TextureImageSnapshot;
+  transmission?: TextureImageInput | TextureImageSnapshot;
+  sheenColor?: TextureImageInput | TextureImageSnapshot;
+  sheenRoughness?: TextureImageInput | TextureImageSnapshot;
+  iridescence?: TextureImageInput | TextureImageSnapshot;
+  iridescenceThickness?: TextureImageInput | TextureImageSnapshot;
+  anisotropy?: TextureImageInput | TextureImageSnapshot;
+  thickness?: TextureImageInput | TextureImageSnapshot;
+  diffuseRoughness?: TextureImageInput | TextureImageSnapshot;
+  bump?: TextureImageInput | TextureImageSnapshot;
   sampler?: TextureSamplerConfig;
+  samplers?: Partial<Record<TextureMaterialSlot, TextureSamplerConfig>>;
 }
 export interface TextureSetSnapshot {
   baseColor?: TextureImageSnapshot;
@@ -2083,7 +2109,22 @@ export interface TextureSetSnapshot {
   metallicRoughness?: TextureImageSnapshot;
   occlusion?: TextureImageSnapshot;
   emissive?: TextureImageSnapshot;
+  clearcoat?: TextureImageSnapshot;
+  clearcoatRoughness?: TextureImageSnapshot;
+  clearcoatNormal?: TextureImageSnapshot;
+  specular?: TextureImageSnapshot;
+  specularColor?: TextureImageSnapshot;
+  transmission?: TextureImageSnapshot;
+  sheenColor?: TextureImageSnapshot;
+  sheenRoughness?: TextureImageSnapshot;
+  iridescence?: TextureImageSnapshot;
+  iridescenceThickness?: TextureImageSnapshot;
+  anisotropy?: TextureImageSnapshot;
+  thickness?: TextureImageSnapshot;
+  diffuseRoughness?: TextureImageSnapshot;
+  bump?: TextureImageSnapshot;
   sampler: Required<TextureSamplerConfig>;
+  samplers?: Partial<Record<TextureMaterialSlot, Required<TextureSamplerConfig>>>;
 }
 export interface TextureFormatCapabilities {
   bc: boolean;
@@ -2130,7 +2171,51 @@ export interface GltfMaterialChannels {
   roughness: Uint8Array;
   metallic: Uint8Array;
 }
-export interface MaterialInput {
+export interface MaterialSurfaceOptions {
+    /** Apply the Three.js ACES display transform to this scatter material. */
+    displayToneMapping?: "aces";
+    /** Receive IBL when the environment is limited to opted-in materials. */
+    environmentLighting?: boolean;
+    /** Use Three.js physical IBL and its equirectangular DataTexture orientation. */
+    environmentModel?: "three-physical";
+  /** Omit to retain the legacy scatter alpha and depth behavior. */
+  alphaMode?: "opaque" | "mask" | "blend";
+  alphaCutoff?: number;
+  doubleSided?: boolean;
+  emissive?: [number, number, number];
+  normalScale?: [number, number];
+  occlusionStrength?: number;
+  clearcoatRoughness?: number;
+  clearcoatNormalScale?: number;
+  /** Metallic-roughness dielectric specular weight. Defaults to one. */
+  specularFactor?: number;
+  /** Linear RGB multiplier of the dielectric reflectance at normal incidence. */
+  specularColorFactor?: [number, number, number];
+  /** Fraction of dielectric light transmitted through a thin scatter surface. */
+  /** Dielectric index of refraction. Defaults to 1.5. */
+  ior?: number;
+  transmissionFactor?: number;
+  sheenColorFactor?: [number, number, number];
+  sheenRoughness?: number;
+  iridescenceFactor?: number;
+  iridescenceIor?: number;
+  /** Minimum and maximum thin-film thickness in nanometres. */
+  iridescenceThicknessRange?: [number, number];
+  anisotropyRotation?: number;
+  thicknessFactor?: number;
+  diffuseRoughnessFactor?: number;
+  bumpScale?: number;
+  attenuationColor?: [number, number, number];
+  /** Medium attenuation distance in world units. Omit for an unbounded distance. */
+  attenuationDistance?: number;
+  /** Principal-axis scale of baked volume geometry in world units. */
+  volumeScale?: [number, number, number];
+  dispersion?: number;
+  unlit?: boolean;
+  /** Emit a solid ownership marker for surviving scatter fragments. */
+  coverageColor?: "black" | "red";
+}
+export interface MaterialInput extends MaterialSurfaceOptions {
   id: string;
   brdf?: string;
   baseColor?: [number, number, number, number];
@@ -2142,7 +2227,7 @@ export interface MaterialInput {
   anisotropy?: number;
   textures?: TextureSet | TextureSetInput;
 }
-export interface MaterialSnapshot {
+export interface MaterialSnapshot extends MaterialSurfaceOptions {
   id: string;
   brdf: BrdfModel;
   baseColor: [number, number, number, number];
@@ -2455,6 +2540,7 @@ export interface IblReport {
   reason: string;
 }
 export interface IblSnapshot {
+  onlyOptedInMaterials?: boolean;
   source: IblSourceSnapshot;
   intensity: number;
   rotationDegrees: number;

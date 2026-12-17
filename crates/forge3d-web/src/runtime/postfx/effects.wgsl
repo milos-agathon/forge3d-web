@@ -128,6 +128,7 @@ fn tonemap(p:vec2<i32>)->vec4<f32>{
                 rgb=srgb_decode(pow(clamp(filmic_terrain(rgb)/filmic_terrain(vec3<f32>(11.2)),vec3<f32>(0.),vec3<f32>(1.)),vec3<f32>(1./2.2)));
             }
         }
+        case 7u:{rgb=aces_fitted_linear(rgb);}
         default:{}
     }
     rgb=clamp(rgb,vec3<f32>(0.),vec3<f32>(1.));
