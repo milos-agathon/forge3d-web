@@ -29,20 +29,19 @@ it("propagates compiler rejection without a synchronous retry", async () => {
   expect(render).not.toHaveBeenCalled();
 });
 
-it("keeps preparation out of capture and offline leases", async () => {
+it.each(["capture_in_flight", "offline_accumulation"])("allows preparation again after %s", async reason => {
   const prepare = vi.fn(() => ({ generation: 1, pending: 0, ready: Promise.resolve() }));
   const { runtime } = facade(prepare);
-  const capture = runtime.screenshot();
-  expect(() => runtime.prepareObjectPipelines()).toThrow(expect.objectContaining({
-    code: "INVALID_INPUT", details: { reason: "during_capture" },
-  }));
-  await capture;
-  runtime.beginOfflineAccumulation();
-  expect(() => runtime.prepareObjectPipelines()).toThrow(expect.objectContaining({
-    code: "INVALID_INPUT", details: { reason: "during_capture" },
-  }));
-  runtime.endOfflineAccumulation();
+  const capture = reason === "capture_in_flight" ? runtime.screenshot() : undefined;
+  if (!capture) runtime.beginOfflineAccumulation();
+  const blocked = { code: "INVALID_INPUT", details: { reason } };
+  expect(() => runtime.prepareObjectPipelines()).toThrow(expect.objectContaining(blocked));
   expect(prepare).not.toHaveBeenCalled();
+  if (capture) await capture;
+  else {
+    await expect(runtime.readRgba()).rejects.toMatchObject(blocked);
+    runtime.endOfflineAccumulation();
+  }
   await runtime.prepareObjectPipelines().ready;
   expect(prepare).toHaveBeenCalledOnce();
 });

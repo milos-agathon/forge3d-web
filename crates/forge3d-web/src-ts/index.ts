@@ -3162,6 +3162,11 @@ export class Forge3DRuntime {
     };
   }
 
+  /**
+   * Returns false while required object pipelines are pending. The canvas keeps
+   * its last frame. Re-render when prepareObjectPipelines().ready settles
+   * successfully. Validate picks against a frame for which render() returned true.
+   */
   render(): boolean {
     this.#assertNotDisposed();
     if (this.#captureInFlight() || this.#operations.offline) {
@@ -3180,17 +3185,21 @@ export class Forge3DRuntime {
     return this.#operations.capture('screenshot',()=>this.#inner.screenshot());
   }
   /**
-   * Retry a readback only for Forge3DError.details.reason === "pending".
-   * Await ready, reapply the intended state, then revalidate scene identity and
-   * pipeline readiness. Do not retry "failed" (including ready rejection),
-   * "missing_during_encoding" or "during_capture" (also offline accumulation).
+   * While required pipelines are pending, render() returns false and leaves
+   * the last frame visible. Re-render once ready resolves and validate picks
+   * against a frame for which render() returned true.
+   * Check Forge3DError.details.reason before retrying. For "pending" await ready.
+   * For "capture_in_flight" await the capture. Reapply the intended state and
+   * revalidate scene identity and pipeline readiness before retrying.
+   * Stop until "offline_accumulation" ends. Do not retry "failed" (including
+   * ready rejection) or "missing_during_encoding".
    */
   prepareObjectPipelines(): ObjectPipelinePreparation {
     this.#assertNotDisposed();
     this.#operations.assertDisplay();
     if (!this.#inner.prepareObjectPipelines) throw new Forge3DError("UNSUPPORTED_FEATURE", "Object pipeline preparation unavailable");
     if (this.#captureInFlight()) {
-      throw new Forge3DError("INVALID_INPUT", "Cannot prepare object pipelines during capture", { reason: "during_capture" });
+      throw new Forge3DError("INVALID_INPUT", "Cannot prepare object pipelines during capture", { reason: "capture_in_flight" });
     }
     try {
       const job = this.#inner.prepareObjectPipelines();

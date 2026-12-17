@@ -1,6 +1,15 @@
 use super::*;
 
 #[test]
+fn offline_session_blocks_display_until_it_ends() {
+    assert_eq!(
+        check_offline_session(true).unwrap_err().reason,
+        Some("offline_accumulation")
+    );
+    assert!(check_offline_session(false).is_ok());
+}
+
+#[test]
 fn capture_passes_fit_the_default_color_attachment_budget() {
     // WebGPU default maxColorAttachmentBytesPerSample is 32.
     for pass in [CapturePass::Primary, CapturePass::Surface] {

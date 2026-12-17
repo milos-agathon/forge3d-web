@@ -107,7 +107,8 @@ surface is:
 - `runtime.setCamera(camera): void`
 - `runtime.resize(size): void`
 - `runtime.render(): boolean` (`true` only when commands were submitted and
-  presented; `false` for a timeout/occluded surface)
+  presented, `false` for a timeout, an occluded surface or pending object pipelines)
+- `runtime.prepareObjectPipelines(): ObjectPipelinePreparation`
 - `runtime.screenshot(): Promise<Blob>`
 - `runtime.readTerrainHeights(): Promise<Float32Array>`
 - `runtime.computeTerrainAnalysis(terrain, request): Promise<TerrainComputeResult>`
@@ -186,6 +187,22 @@ animation frame; it does not submit synchronously. `setTerrain()`, a successfull
 resolved `setTerrainFromSource()`, `setView()`, `resetView()`, and `resize()`
 also mark the viewer dirty. The viewer does not run a continuous rendering loop
 while idle. `Forge3DRuntime.render()` remains immediate.
+
+`runtime.prepareObjectPipelines()` provides a `ready` promise for the current
+pipeline keys. Different scenes can share keys and the same generation.
+While required object pipelines are pending, `runtime.render()` returns `false`
+and the canvas keeps its last frame, which may show an earlier scene. Re-render
+when `ready` resolves. Validate picks against a frame for which `render()`
+returned `true`.
+
+Check `Forge3DError.details.reason` before retrying preparation or a readback.
+
+- For `"pending"`, await `ready`. For `"capture_in_flight"`, await the active
+  capture. In either case, reapply the intended state and revalidate the scene
+  and pipeline readiness before retrying.
+- For `"offline_accumulation"`, stop until the offline session ends.
+- Stop on `"failed"` (including a rejected `ready`) or `"missing_during_encoding"`
+  (a required pipeline was absent).
 
 ### Visibility And Occlusion
 

@@ -405,11 +405,15 @@ fn pixel_bytes(width: u32, height: u32, per_pixel: u64) -> u64 {
 }
 
 pub(crate) fn ensure_no_offline(runtime: &Forge3DRuntime) -> Result<(), WebError> {
-    if runtime.offline.is_some() {
+    check_offline_session(runtime.offline.is_some())
+}
+
+fn check_offline_session(active: bool) -> Result<(), WebError> {
+    if active {
         return Err(WebError::new(
             Forge3DErrorCode::InvalidInput,
             "An offline accumulation session is active; end it before mutating or reading the display frame",
-        ).with_reason("during_capture"));
+        ).with_reason("offline_accumulation"));
     }
     Ok(())
 }
