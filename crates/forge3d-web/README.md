@@ -236,6 +236,16 @@ Cache `.wasm` assets with immutable content hashing, or invalidate the wasm asse
 See `docs/browser-api.md` for the stable TypeScript contract, lifecycle rules,
 and error codes.
 
+### Object pipeline preparation
+
+`runtime.prepareObjectPipelines()` reports the current pipeline key set and a
+`ready` promise. Its `generation` counts changes to that key set. Different scenes
+can share the same keys, so pair the generation with your own scene identity.
+Preparation throws `Forge3DError` during capture or offline accumulation.
+If a readback rejects because pipelines are pending, await readiness, reapply
+the intended state and revalidate both the scene identity and pipeline readiness
+before reading again.
+
 ## Current Surface And Parity Gaps
 
 The current package includes canvas-backed WebGPU rendering, camera and resize

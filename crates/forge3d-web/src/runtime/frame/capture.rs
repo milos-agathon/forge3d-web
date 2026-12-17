@@ -138,7 +138,7 @@ pub(in crate::runtime) fn encode_capture_view(
         }
         drop(pass);
         if let Some(scatter) = transmission {
-            let backdrop = scatter.copy_transmission_backdrop(runtime, encoder, &targets.color.view);
+            let Some(backdrop) = scatter.copy_transmission_backdrop(runtime, encoder, &targets.color.view) else { return false };
             for color in colors.iter_mut().flatten() {
                 color.ops.load = wgpu::LoadOp::Load;
             }

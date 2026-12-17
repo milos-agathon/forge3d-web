@@ -108,6 +108,7 @@ struct Slot {
 }
 #[derive(Default)]
 pub(in crate::runtime) struct Cache {
+    encoding_miss: std::cell::Cell<bool>,
     jobs: RefCell<HashMap<Key, Slot>>,
     generation: RefCell<Generation>,
     #[cfg(target_arch = "wasm32")]
@@ -248,12 +249,22 @@ impl Cache {
         }
         state
     }
-    pub(super) fn pipeline(&self, key: Key) -> RenderPipeline {
+    // Pass encoders cannot submit independently. Discard the entire frame on
+    // an unexpected miss, including offline samples and readback frames.
+    pub(in crate::runtime) fn check_encoding(&self) -> Result<(), WebError> {
+        if self.encoding_miss.replace(false) {
+            return Err(invalid("Object pipeline missing during encoding"));
+        }
+        Ok(())
+    }
+
+    pub(super) fn pipeline(&self, key: Key) -> Option<RenderPipeline> {
         let jobs = self.jobs.borrow();
-        let Some(Ok(Product::Draw(p))) = jobs[&key].result.get() else {
-            unreachable!("frame preflight")
+        let Some(Ok(Product::Draw(p))) = jobs.get(&key).and_then(|slot| slot.result.get()) else {
+            self.encoding_miss.set(true);
+            return None;
         };
-        p.clone()
+        Some(p.clone())
     }
     pub(in crate::runtime) fn copy(
         &self,
@@ -263,9 +274,10 @@ impl Cache {
         output: &wgpu::TextureView,
     ) {
         let jobs = self.jobs.borrow();
-        let Some(Ok(Product::Blit(b))) = jobs[&Key::Blit(output.texture().format())].result.get()
-        else {
-            unreachable!("blit preflight")
+        let key = Key::Blit(output.texture().format());
+        let Some(Ok(Product::Blit(b))) = jobs.get(&key).and_then(|slot| slot.result.get()) else {
+            self.encoding_miss.set(true);
+            return;
         };
         b.copy(device, encoder, source, output);
     }

@@ -36,11 +36,13 @@ impl ScatterResources {
 
         let lighting = runtime.lighting.as_ref().unwrap();
         let textures = runtime.textures.as_ref().unwrap();
-        pass.set_pipeline(
-            &runtime
-                .object_pipelines
-                .pipeline(Key::shadow(self.features, bias)),
-        );
+        let Some(pipeline) = runtime
+            .object_pipelines
+            .pipeline(Key::shadow(self.features, bias))
+        else {
+            return;
+        };
+        pass.set_pipeline(&pipeline);
         pass.set_bind_group(1, &lighting.bind_group, &[]);
         pass.set_bind_group(3, cascade, &[]);
         for (material_index, draw) in draws {

@@ -248,7 +248,7 @@ impl ScatterResources {
         runtime: &Forge3DRuntime,
         encoder: &mut wgpu::CommandEncoder,
         source: &wgpu::TextureView,
-    ) -> TransmissionBackdrop {
+    ) -> Option<TransmissionBackdrop> {
         let device = &runtime.context.as_ref().expect("live context").device;
         let linear = crate::runtime::frame::coverage::optical_background(
             runtime,
@@ -266,17 +266,17 @@ impl ScatterResources {
                 texture,
                 runtime
                     .object_pipelines
-                    .pipeline(Key::Mip(texture.format())),
+                    .pipeline(Key::Mip(texture.format()))?,
             ));
         }
         let backdrop = cache.as_ref().expect("allocated transmission backdrop");
         backdrop.copy_from(encoder, texture);
-        TransmissionBackdrop {
+        Some(TransmissionBackdrop {
             view: backdrop.target.view.clone(),
             exposure: linear
                 .and(runtime.transmission_preview)
                 .map_or(0.0, |preview| preview.exposure_scale),
-        }
+        })
     }
 
     pub(crate) fn draw_transmission(
@@ -304,7 +304,7 @@ impl ScatterResources {
                 continue;
             }
             let depth = !blend_without_depth(&batch.input, &lighting.material_state);
-            let pipeline = runtime.object_pipelines.pipeline(Key::world(
+            let Some(pipeline) = runtime.object_pipelines.pipeline(Key::world(
                 self.features,
                 format,
                 capture,
@@ -312,7 +312,9 @@ impl ScatterResources {
                 depth,
                 false,
                 Some(exposure),
-            ));
+            )) else {
+                return;
+            };
             let layout = pipeline.get_bind_group_layout(0);
             pass.set_pipeline(&pipeline);
             pass.set_bind_group(

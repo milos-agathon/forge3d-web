@@ -93,14 +93,17 @@ export declare class Forge3DError extends Error {
   static from(value: unknown): Forge3DError;
 }
 
-/** Options used during async WebGPU runtime creation. */
+/** Readiness of the current object pipeline key set. */
 export interface ObjectPipelinePreparation {
+  /** Counts changes of pipeline key set. Different scenes can share a generation.
+   * Pair this value with your own scene identity when awaiting readiness. */
   readonly generation: number;
   readonly pending: number;
   readonly failed?: boolean;
   readonly ready: Promise<void>;
 }
 
+/** Options used during async WebGPU runtime creation. */
 export interface Forge3DRuntimeOptions {
   /** Browser WebGPU adapter preference. */
   powerPreference?: "none" | "low-power" | "high-performance";
@@ -2942,6 +2945,11 @@ export declare class Forge3DSession {
  * methods reject or throw Forge3DError with code RUNTIME_DISPOSED.
  */
 export declare class Forge3DRuntime {
+  /**
+   * Throws Forge3DError during capture or offline accumulation. If a readback
+   * rejects because pipelines are pending, await readiness, reapply the intended
+   * state and revalidate the scene and pipeline readiness before reading again.
+   */
   prepareObjectPipelines(): ObjectPipelinePreparation;
   setVectorLayers(input:VectorLayers|VectorSnapshot|null,terrain?:TerrainHeightmapInput|TerrainDataset):void|Promise<void>;
   getVectorReport():VectorReport;

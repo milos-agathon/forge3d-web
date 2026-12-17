@@ -14,9 +14,6 @@ pub(super) fn render_runtime(runtime: &mut Forge3DRuntime) -> Result<bool, WebEr
         ring.harvest();
     }
     super::frame::prepare(runtime)?;
-    if !runtime.object_pipelines.prepare(runtime)?.usable()? {
-        return Ok(false);
-    }
     let Some(frame) = acquire_surface_texture(runtime)? else {
         return Ok(false);
     };
@@ -141,6 +138,7 @@ trait SurfaceAcquisition {
 
     fn check_health(&mut self) -> Result<(), WebError>;
     fn acquire(&mut self) -> Result<SurfaceAcquireStatus<Self::Frame>, WebError>;
+    fn pipelines_usable(&self) -> Result<bool, WebError>;
     fn reconfigure(&mut self) -> Result<(), WebError>;
     fn recreate(&mut self) -> Result<(), WebError>;
 }
@@ -182,6 +180,13 @@ impl SurfaceAcquisition for RuntimeSurfaceAcquisition<'_> {
         })
     }
 
+    fn pipelines_usable(&self) -> Result<bool, WebError> {
+        self.runtime
+            .object_pipelines
+            .prepare(self.runtime)?
+            .usable()
+    }
+
     fn reconfigure(&mut self) -> Result<(), WebError> {
         reconfigure_surface(self.runtime)
     }
@@ -196,7 +201,7 @@ fn drive_surface_acquisition<A: SurfaceAcquisition>(
 ) -> Result<Option<A::Frame>, WebError> {
     acquisition.check_health()?;
     let first = acquisition.acquire()?;
-    match first {
+    let frame = match first {
         SurfaceAcquireStatus::Success(frame) | SurfaceAcquireStatus::Suboptimal(frame) => {
             Ok(Some(frame))
         }
@@ -210,7 +215,13 @@ fn drive_surface_acquisition<A: SurfaceAcquisition>(
             acquisition.recreate()?;
             retry_surface_acquisition(acquisition)
         }
+    }?;
+    // Recovery may have replaced the surface format and its dependent targets.
+    // Plan only once we know which frame we would actually encode.
+    if frame.is_some() && !acquisition.pipelines_usable()? {
+        return Ok(None);
     }
+    Ok(frame)
 }
 
 fn retry_surface_acquisition<A: SurfaceAcquisition>(
@@ -392,6 +403,7 @@ mod tests {
     struct FakeAcquisition {
         statuses: VecDeque<SurfaceAcquireStatus<&'static str>>,
         health: VecDeque<Result<(), super::WebError>>,
+        format_ready: bool,
         actions: Vec<&'static str>,
         recovery_error: Option<super::WebError>,
     }
@@ -401,6 +413,7 @@ mod tests {
             Self {
                 statuses: statuses.into_iter().collect(),
                 health: VecDeque::new(),
+                format_ready: true,
                 actions: Vec::new(),
                 recovery_error: None,
             }
@@ -409,6 +422,10 @@ mod tests {
 
     impl SurfaceAcquisition for FakeAcquisition {
         type Frame = &'static str;
+
+        fn pipelines_usable(&self) -> Result<bool, super::WebError> {
+            Ok(!self.actions.contains(&"recreate") || self.format_ready)
+        }
 
         fn check_health(&mut self) -> Result<(), super::WebError> {
             self.actions.push("health");
@@ -435,6 +452,24 @@ mod tests {
                 None => Ok(()),
             }
         }
+    }
+
+    #[test]
+    fn lost_surface_declines_frame_until_replacement_format_is_ready() {
+        let mut acquisition = FakeAcquisition::new([
+            SurfaceAcquireStatus::Lost,
+            SurfaceAcquireStatus::Success("new format"),
+            SurfaceAcquireStatus::Success("retry"),
+        ]);
+        acquisition.format_ready = false;
+        assert!(drive_surface_acquisition(&mut acquisition)
+            .unwrap()
+            .is_none());
+        acquisition.format_ready = true;
+        assert_eq!(
+            drive_surface_acquisition(&mut acquisition).unwrap(),
+            Some("retry")
+        );
     }
 
     #[test]

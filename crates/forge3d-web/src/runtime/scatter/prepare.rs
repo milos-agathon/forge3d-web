@@ -196,7 +196,7 @@ impl ScatterResources {
         pass.set_bind_group(3, &runtime.ibl.as_ref().unwrap().bind_group, &[]);
         for batch in &self.batches {
             let depth = !blend_without_depth(&batch.input, &lighting.material_state);
-            pass.set_pipeline(&runtime.object_pipelines.pipeline(Key::world(
+            let Some(pipeline) = runtime.object_pipelines.pipeline(Key::world(
                 self.features,
                 self.format,
                 None,
@@ -204,7 +204,10 @@ impl ScatterResources {
                 depth,
                 false,
                 None,
-            )));
+            )) else {
+                return;
+            };
+            pass.set_pipeline(&pipeline);
             pass.set_bind_group(
                 2,
                 runtime
@@ -302,7 +305,10 @@ impl ScatterResources {
             if !layer.includes(blended, transmissive(&b.input, &lighting.material_state)) {
                 continue;
             }
-            pass.set_pipeline(&pipeline(blended));
+            let Some(selected) = pipeline(blended) else {
+                return;
+            };
+            pass.set_pipeline(&selected);
             pass.set_bind_group(
                 2,
                 runtime

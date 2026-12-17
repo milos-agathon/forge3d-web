@@ -57,7 +57,12 @@ pub(super) fn begin(runtime: &Forge3DRuntime, encoder: &mut wgpu::CommandEncoder
         }
     }
 }
-pub(super) fn end(runtime: &mut Forge3DRuntime, encoder: &mut wgpu::CommandEncoder, mode: Mode) {
+pub(super) fn end(
+    runtime: &mut Forge3DRuntime,
+    encoder: &mut wgpu::CommandEncoder,
+    mode: Mode,
+) -> Result<(), WebError> {
+    runtime.object_pipelines.check_encoding()?;
     if mode.feedback() {
         if let Some(terrain) = &runtime.terrain {
             terrain.encode_w08_frame_end(encoder);
@@ -68,6 +73,7 @@ pub(super) fn end(runtime: &mut Forge3DRuntime, encoder: &mut wgpu::CommandEncod
             terrain.encode_w08_compute(encoder);
         }
     }
+    Ok(())
 }
 pub(super) fn encode_output(
     runtime: &mut Forge3DRuntime,
@@ -84,8 +90,7 @@ pub(super) fn encode_output(
     } else {
         direct::encode_scene_render_pass(runtime, encoder, view, label, timestamp, preserve_depth);
     }
-    end(runtime, encoder, mode);
-    Ok(())
+    end(runtime, encoder, mode)
 }
 pub(super) fn submit(
     runtime: &mut Forge3DRuntime,

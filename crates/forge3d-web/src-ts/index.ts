@@ -125,7 +125,10 @@ export type { TerrainProbeGrid, TerrainProbeBakeOptions, TerrainProbeSnapshot, T
 
 export type { Forge3DErrorCode } from './runtime-failure.js';
 
+/** Readiness of the current object pipeline key set. */
 export interface ObjectPipelinePreparation {
+  /** Counts changes of pipeline key set. Different scenes can share a generation.
+   * Pair this value with your own scene identity when awaiting readiness. */
   readonly generation: number;
   readonly pending: number;
   readonly failed?: boolean;
@@ -3176,11 +3179,24 @@ export class Forge3DRuntime {
   async screenshot(): Promise<Blob> {
     return this.#operations.capture('screenshot',()=>this.#inner.screenshot());
   }
+  /**
+   * Throws Forge3DError during capture or offline accumulation. If a readback
+   * rejects because pipelines are pending, await readiness, reapply the intended
+   * state and revalidate the scene and pipeline readiness before reading again.
+   */
   prepareObjectPipelines(): ObjectPipelinePreparation {
     this.#assertNotDisposed();
     this.#operations.assertDisplay();
     if (!this.#inner.prepareObjectPipelines) throw new Forge3DError("UNSUPPORTED_FEATURE", "Object pipeline preparation unavailable");
-    return this.#inner.prepareObjectPipelines();
+    if (this.#captureInFlight()) {
+      throw new Forge3DError("INVALID_INPUT", "Cannot prepare object pipelines during capture");
+    }
+    try {
+      const job = this.#inner.prepareObjectPipelines();
+      return { ...job, ready: job.ready.catch(error => { throw Forge3DError.from(error); }) };
+    } catch (error) {
+      throw Forge3DError.from(error);
+    }
   }
 
   async readRgba(): Promise<Uint8Array> {

@@ -634,7 +634,7 @@ fn create_session(
         false,
         Some(initial.base.view_projection),
     );
-    super::frame::end(runtime, &mut encoder, Mode::Offline);
+    super::frame::end(runtime, &mut encoder, Mode::Offline)?;
     for (source, destination) in [
         (&session.targets.depth, &session.targets.depth_ref),
         (&session.targets.id, &session.targets.id_ref),
@@ -772,7 +772,7 @@ async fn accumulate_samples(
             true,
             Some(uniform.base.view_projection),
         );
-        super::frame::end(runtime, &mut encoder, Mode::Offline);
+        super::frame::end(runtime, &mut encoder, Mode::Offline)?;
         let pipelines = runtime.offline_pipelines.as_ref().ok_or_else(|| {
             WebError::new(
                 Forge3DErrorCode::InternalError,

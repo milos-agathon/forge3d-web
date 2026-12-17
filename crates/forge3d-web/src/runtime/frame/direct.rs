@@ -102,7 +102,7 @@ pub(in crate::runtime) fn encode_scene_render_pass(
     }
 
     let backdrop = transmission.filter(|_| runtime.depth_attachment.is_some())
-        .map(|scatter| scatter.copy_transmission_backdrop(runtime, encoder, view));
+        .and_then(|scatter| scatter.copy_transmission_backdrop(runtime, encoder, view));
     if let (Some(scatter), Some(depth), Some(backdrop)) = (transmission, &runtime.depth_attachment, &backdrop) {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("forge3d-web-transmission-pass"),
