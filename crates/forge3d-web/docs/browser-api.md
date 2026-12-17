@@ -191,9 +191,23 @@ while idle. `Forge3DRuntime.render()` remains immediate.
 `runtime.prepareObjectPipelines()` provides a `ready` promise for the current
 pipeline keys. Different scenes can share keys and the same generation.
 While required object pipelines are pending, `runtime.render()` returns `false`
-and the canvas keeps its last frame, which may show an earlier scene. Re-render
-when `ready` resolves. Validate picks against a frame for which `render()`
-returned `true`.
+and the canvas keeps its last frame, which may show an earlier scene. The key
+set can change during compilation. After each `false`, call
+`runtime.prepareObjectPipelines()` again and await its new `ready` promise.
+Repeat until `render()` returns `true`.
+
+```ts
+while (!runtime.render()) {
+  await runtime.prepareObjectPipelines().ready;
+}
+```
+
+If a required pipeline fails to compile, `ready` rejects and `render()` throws
+a `Forge3DError` with `details.reason === "failed"`. Remove the affected batch
+or replace the runtime before retrying.
+
+Accept a pick only if the latest `render()` after the last state or camera
+change returned `true`.
 
 Check `Forge3DError.details.reason` before retrying preparation or a readback.
 
