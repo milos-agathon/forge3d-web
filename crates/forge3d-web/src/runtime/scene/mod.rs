@@ -266,6 +266,7 @@ fn prepare_scene(
     let scatter = super::scatter::build(
         runtime,
         parsed.scatter.clone(),
+        &[],
         &parsed
             .nodes
             .iter()

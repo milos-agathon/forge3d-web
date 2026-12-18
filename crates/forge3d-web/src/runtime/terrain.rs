@@ -804,6 +804,7 @@ pub(super) fn resize_runtime(runtime: &mut Forge3DRuntime, size: JsValue) -> Res
         _ => None,
     };
     let mut resized_memory = runtime.memory.clone();
+    resized_memory.release(super::scatter::pick::KEY);
     let environment_bytes = runtime
         .environment
         .as_ref()
@@ -870,6 +871,7 @@ pub(super) fn resize_runtime(runtime: &mut Forge3DRuntime, size: JsValue) -> Res
         .map_err(map_core_error)?;
     runtime.width = width;
     runtime.height = height;
+    runtime.pick_target = None;
     runtime.memory = resized_memory;
     runtime.environment = resized_environment;
     let retired_postfx = std::mem::replace(&mut runtime.postfx, resized_postfx);
@@ -1363,15 +1365,8 @@ impl TerrainPipelineCache {
         self.sampled_variant(device, features, surface_format, 1, false)
     }
 
-    pub(super) fn sampled_variant(
-        &self,
-        device: &wgpu::Device,
-        features: ShaderFeatures,
-        surface_format: wgpu::TextureFormat,
-        samples: u32,
-        linear: bool,
-    ) -> TerrainPipelineVariant {
-        let pipeline_layout = if features.masked_reflection() || features.aerial() {
+    pub(super) fn layout_for(&self, features: ShaderFeatures) -> &wgpu::PipelineLayout {
+        if features.masked_reflection() || features.aerial() {
             &self.masked_layouts[ProfileKey::from_features(features).index()]
         } else {
             match (features.probes(), features.samples_scene_textures()) {
@@ -1380,7 +1375,18 @@ impl TerrainPipelineCache {
                 (true, false) => &self.probe_pipeline_layout,
                 (true, true) => &self.probe_textured_pipeline_layout,
             }
-        };
+        }
+    }
+
+    pub(super) fn sampled_variant(
+        &self,
+        device: &wgpu::Device,
+        features: ShaderFeatures,
+        surface_format: wgpu::TextureFormat,
+        samples: u32,
+        linear: bool,
+    ) -> TerrainPipelineVariant {
+        let pipeline_layout = self.layout_for(features);
         self.variants.borrow_mut()
             .entry((features.bits(), surface_format, samples, linear))
             .or_insert_with(|| {

@@ -4,11 +4,22 @@ pub(super) fn shader(features: ShaderFeatures) -> String {
     output_shader(features, false, 0.0)
 }
 pub(super) fn output_shader(features: ShaderFeatures, linear_background: bool, optical_exposure: f32) -> String {
+    composed_shader(features,linear_background,optical_exposure,false)
+}
+pub(super) fn pick_shader(features:ShaderFeatures)->String {
+    let source = composed_shader(features.with_capture(),false,0.,true);
+    format!("{source}\n{PICK}")
+}
+fn composed_shader(features:ShaderFeatures, linear_background:bool, optical_exposure:f32, pick:bool)->String {
     let input = "@builtin(vertex_index) vertex_index: u32,\n@location(7) instance_row0: vec4<f32>,\n@location(8) instance_row1: vec4<f32>,\n@location(9) instance_row2: vec4<f32>,\n@location(10) instance_row3: vec4<f32>,\n@location(11) instance_meta: vec4<f32>,\n";
-    let source = compose_world(WORLD_SHADER, input).expect("valid scatter composition points");
+    let source = compose_world_id(WORLD_SHADER, input, pick).expect("valid scatter composition points");
     specialize(&format!("{source}\nconst scatter_linear_background = {linear_background};\nconst scatter_optical_exposure: f32 = {optical_exposure};\n{HELPERS}"), features.with_scatter_surface())
 }
+#[cfg(test)]
 fn compose_world(template: &str, input: &str) -> Result<String, String> {
+    compose_world_id(template,input,false)
+}
+fn compose_world_id(template: &str, input: &str, pick:bool) -> Result<String, String> {
     crate::runtime::shader_composition::compose(template, &[
         ("instance-input", input),
         ("vertex-position", VERTEX),
@@ -16,12 +27,20 @@ fn compose_world(template: &str, input: &str) -> Result<String, String> {
         ("vertex-tangent", "output.tangent = scatter_tangent;"),
         ("vertex-world", "output.position_v = vec4f(scatter_position, input.uv.y);"),
         ("vertex-previous", "output.previous_position = scatter_previous_position;"),
-        ("vertex-id", "output.ids.y = u32(input.instance_meta.x);"),
+        ("vertex-id", if pick { "output.ids.y = select(u32(input.instance_meta.x), input.object_id, input.object_id != 0u);" } else { "output.ids.y = u32(input.instance_meta.x);" }),
         ("face-normal", FACE_NORMAL),
         ("shade", "return scatter_shade(lit, alpha, input.position_v.xyz, forge3d_safe_direction(normal), input.ids.x, front, input.texture_uv3.zw);"),
         ("surface-coverage", &format!("{FACE_NORMAL}\nlet authored = ((forge3d_material(input.ids.x).flags >> 5u) & 3u) != 0u;\nlet alpha = input.color.a * forge3d_material_alpha(input.ids.x, world_uv(input));\nlet visibility = scatter_shade(vec3<f32>(1.0), select(1.0, alpha, authored), input.position_v.xyz, forge3d_safe_direction(normal), input.ids.x, front, input.texture_uv3.zw);\nvar output: CaptureSurfaceOutput;")),
     ])
 }
+const PICK:&str = r#"
+@fragment
+fn fs_pick(input: VertexOutput, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+    _ = scatter_shade(vec3f(1.), world_alpha(input), input.position_v.xyz,
+        forge3d_safe_direction(input.normal_u.xyz), input.ids.x, front, input.texture_uv3.zw);
+    return unpack4x8unorm(input.ids.y);
+}
+"#;
 const FACE_NORMAL: &str = r#"
     let sidedness = (forge3d_material(input.ids.x).flags >> 7u) & 3u;
     let face_direction = select(-1.0, 1.0, front || sidedness != 2u);

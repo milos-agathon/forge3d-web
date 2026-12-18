@@ -230,6 +230,8 @@ pub(super) async fn create_runtime_with_context(
         vectors: None,
         scatter: None,
         object_pipelines: Default::default(),
+        picking: false,
+        pick_target: None,
         coverage: Default::default(),
         time_seconds: 0.0,
         probe_count: 0,

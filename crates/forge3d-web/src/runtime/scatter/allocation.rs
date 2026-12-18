@@ -3,6 +3,7 @@ use super::*;
 pub(crate) fn build(
     runtime: &Forge3DRuntime,
     inputs: Vec<ScatterBatch>,
+    owners: &[Vec<(u32,u32)>],
     scene_ids: &[u32],
     materials: &MaterialState,
     memory: &mut crate::runtime::memory::MemoryLedger,
@@ -131,7 +132,8 @@ pub(crate) fn build(
     let batches = inputs
         .into_iter()
         .zip(capture_starts)
-        .map(|(input, start)| {
+        .enumerate()
+        .map(|(index,(input, start))| {
             let levels = input
                 .levels
                 .iter()
@@ -144,6 +146,7 @@ pub(crate) fn build(
                         &fallback_pages,
                         &fallback_uvs,
                         &l.mesh,
+                        owners.get(index).map_or(&[],Vec::as_slice),
                         input.color,
                         input.material_index,
                         input.transforms.len() / 16,
@@ -162,6 +165,7 @@ pub(crate) fn build(
                         &fallback_pages,
                         &fallback_uvs,
                         &c.mesh,
+                        &[],
                         input.color,
                         input.material_index,
                         1,

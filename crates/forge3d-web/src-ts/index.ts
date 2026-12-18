@@ -2840,7 +2840,10 @@ interface WasmRuntime {
   readPostFxIntermediate?(name: string): Promise<PostFxFrame>;
   setScene?(scene: SceneSnapshot): void;
   prepareObjectPipelines?(): ObjectPipelinePreparation;
-  setScatterBatches?(batches: ScatterBatchSnapshot[]): void;
+  enableObjectPicking?(): void;
+  releasePickTarget?(): void;
+  pickPixel?(x: number, y: number): Promise<Uint32Array>;
+  setScatterBatches?(batches: ScatterBatchSnapshot[], owners?: number[][][]): void;
   setLightingProbes?(probes: TerrainProbeSnapshot | null): void;
   setTimeSeconds?(seconds: number): void;
   getScatterStats?(): ScatterFrameStats;
@@ -2951,6 +2954,8 @@ export class Forge3DRuntime {
   #width: number;
   #height: number;
   readonly #operations: RuntimeOperations;
+  #submittedFrame: object | undefined;
+  #picking = false;
   #deviceLossError: Forge3DError | undefined;
   #vectorState: { input: VectorLayers | VectorSnapshot; terrain: TerrainHeightmapInput | undefined; geometryRevision: number; highlightRevision: number } | undefined;
   #geospatialTerrain: TerrainDataset | TerrainHeightmapInput | undefined;
@@ -2994,6 +2999,12 @@ export class Forge3DRuntime {
         ? normalized
         : new Forge3DError("DEVICE_LOST", normalized.message, normalized.details);
       this.#deviceLossError = deviceLoss;
+      this.#submittedFrame = undefined;
+      if (this.#picking && !this.#operations.disposed) {
+        void this.#operations.waitForCapture().then(() => {
+          if (!this.#operations.disposed) this.#inner.releasePickTarget?.();
+        }).catch(() => {});
+      }
       if (this.#deviceLostHandler !== undefined) {
         this.#deviceLostHandler(deviceLoss);
       } else if (!this.#operations.disposed && this.#pendingDeviceLoss === undefined) {
@@ -3178,9 +3189,10 @@ export class Forge3DRuntime {
       return false;
     }
     try {
-      return (
-        this.#inner.render as unknown as () => boolean
-      )();
+      this.#submittedFrame = undefined;
+      const submitted = (this.#inner.render as unknown as () => boolean)();
+      if (submitted && this.#picking) this.#submittedFrame = Object.freeze({});
+      return submitted;
     } catch (error) {
       throw Forge3DError.from(error);
     }
@@ -3215,6 +3227,54 @@ export class Forge3DRuntime {
     } catch (error) {
       throw Forge3DError.from(error);
     }
+  }
+
+  /** Opt in before preparing the first display. Targets are allocated on demand. */
+  enableObjectPicking(): void {
+    this.#assertNotDisposed();
+    if (!this.#inner.enableObjectPicking) throw new Forge3DError("UNSUPPORTED_FEATURE", "Object picking unavailable");
+    this.#runOrQueue(() => {
+      this.#inner.enableObjectPicking!();
+      this.#picking = true;
+    });
+  }
+
+  get submittedFrame(): object | undefined { return this.#submittedFrame; }
+
+  async pickPixel(frame: object, x: number, y: number): Promise<{ kind: "terrain" | "object"; id: number; depth: number } | null> {
+    const check = () => {
+      this.#assertNotDisposed();
+      this.#operations.assertDisplay();
+      if (this.#deviceLossError) throw this.#deviceLossError;
+      if (!frame || frame !== this.#submittedFrame) {
+        throw new Forge3DError("INVALID_INPUT", "Stale pick frame", { reason: "stale_frame" });
+      }
+    };
+    check();
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= this.width || y >= this.height) {
+      throw new Forge3DError("INVALID_INPUT", "Pick pixel outside the submitted canvas");
+    }
+    const samples = await this.#exclusiveReadback(async () => {
+      check();
+      return this.#inner.pickPixel!(x, y);
+    });
+    check();
+    const depths = new Float32Array(samples.buffer, samples.byteOffset + 16, 4);
+    const owners = new Map<number, { id: number; depth: number; coverage: number }>();
+    for (let i = 0; i < 4; i++) {
+      const id = samples[i]!;
+      if (!id) continue;
+      const hit = owners.get(id) ?? { id, depth: 1, coverage: 0 };
+      hit.depth = Math.min(hit.depth, depths[i]!);
+      hit.coverage++;
+      owners.set(id, hit);
+    }
+    const ordered = [...owners.values()].sort((a,b) => a.depth - b.depth || a.id - b.id);
+    if (!ordered.length) return null;
+    const limit = ordered[0]!.depth + 8 / 0xffffff;
+    const {id, depth} = ordered.reduce((best, hit) =>
+      hit.depth <= limit && hit.coverage > best.coverage ? hit : best);
+    return { kind: id === 1 ? "terrain" : "object", id, depth };
   }
 
   async readRgba(): Promise<Uint8Array> {
@@ -3379,11 +3439,12 @@ export class Forge3DRuntime {
       );
     return this.#inner.getEnvironmentMemoryReport();
   }
-  setScatterBatches(batches: readonly (TerrainScatterBatch | ScatterBatchInput | ScatterBatchSnapshot)[]): void {
+  setScatterBatches(batches: readonly (TerrainScatterBatch | ScatterBatchInput | ScatterBatchSnapshot)[], owners?: readonly (readonly (readonly [number, number])[])[]): void {
     this.#assertNotDisposed();
     if (!this.#inner.setScatterBatches) throw new Forge3DError("UNSUPPORTED_FEATURE", "Runtime does not support terrain scatter");
     const snapshot = normalizeScatterBatches(batches);
-    this.#runOrQueue(() => this.#inner.setScatterBatches!(snapshot));
+    const ranges = owners?.map(batch => batch.map(([end, id]) => [end, id]));
+    this.#runOrQueue(() => this.#inner.setScatterBatches!(snapshot, ranges));
   }
 
   setLightingProbes(probes: TerrainLightingProbes | TerrainProbeSnapshot | null): void {
@@ -3880,6 +3941,7 @@ export class Forge3DRuntime {
         ? {}
         : { previousCamera: normalizeCameraInput(options.previousCamera) }),
     });
+    this.#submittedFrame = undefined;
     this.#operations.beginOffline(()=>begin.call(this.#inner,native));
   }
 
@@ -4031,11 +4093,12 @@ export class Forge3DRuntime {
     this.#pendingDeviceLoss = undefined;
     this.#detachDeviceLostRegistration?.();
     this.#detachDeviceLostRegistration = undefined;
+    this.#submittedFrame = undefined;
     this.#operations.dispose();
   }
   #captureInFlight():boolean{return this.#operations.capturing;}
   #assertNotDisposed():void{this.#operations.assertLive();}
-  #runOrQueue(operation:()=>void):void{this.#operations.mutate(operation);}
+  #runOrQueue(operation:()=>void):void{this.#submittedFrame = undefined; this.#operations.mutate(operation);}
 
 }
 

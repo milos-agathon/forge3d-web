@@ -73,6 +73,8 @@ pub struct Forge3DRuntime {
     vectors: Option<vector::Resources>,
     scatter: Option<scatter::ScatterResources>,
     object_pipelines: scatter::cache::Cache,
+    picking: bool,
+    pick_target: Option<scatter::pick::Target>,
     coverage: std::cell::RefCell<Option<frame::coverage::CoverageTargets>>,
     time_seconds: f32,
     probe_count: u32,
@@ -216,6 +218,7 @@ impl Forge3DRuntime {
         if let Some(context) = self.context.as_ref() {
             ibl::retire_brdf_lut(&context.device);
         }
+        self.pick_target = None;
         self.surface_state = None;
         self.context = None;
         self.gpu_runtime = None;
@@ -261,6 +264,26 @@ impl Forge3DRuntime {
     pub async fn screenshot(&mut self) -> Result<Blob, JsValue> {
         self.guard_mutation()?;
         screenshot_runtime(self).await.map_err(to_js_error)
+    }
+
+    #[wasm_bindgen(js_name = enableObjectPicking)]
+    pub fn enable_object_picking(&mut self) -> Result<(), JsValue> {
+        self.guard_mutation()?;
+        self.picking = true;
+        Ok(())
+    }
+
+    #[wasm_bindgen(js_name = releasePickTarget)]
+    pub fn release_pick_target(&mut self) {
+        self.pick_target = None;
+        self.memory.release(scatter::pick::KEY);
+    }
+
+    #[wasm_bindgen(js_name = pickPixel)]
+    pub async fn pick_pixel(&mut self, x:u32, y:u32) -> Result<js_sys::Uint32Array,JsValue> {
+        self.guard_mutation()?;
+        let samples = scatter::pick::read(self,x,y).await.map_err(to_js_error)?;
+        Ok(js_sys::Uint32Array::from(samples.as_slice()))
     }
 
     #[wasm_bindgen(js_name = readRgba)]
@@ -370,9 +393,9 @@ impl Forge3DRuntime {
     }
 
     #[wasm_bindgen(js_name = setScatterBatches)]
-    pub fn set_scatter_batches(&mut self, batches: JsValue) -> Result<(), JsValue> {
+    pub fn set_scatter_batches(&mut self, batches: JsValue, ranges: JsValue) -> Result<(), JsValue> {
         self.guard_mutation()?;
-        scatter::set(self, batches).map_err(to_js_error)?;
+        scatter::set(self, batches, ranges).map_err(to_js_error)?;
         render_change::applied(self, render_change::Change::Scene);
         Ok(())
     }
@@ -1132,6 +1155,8 @@ mod tests {
             environment: None,
             scatter: None,
             object_pipelines: Default::default(),
+            picking: false,
+            pick_target: None,
             coverage: Default::default(),
             time_seconds: 0.0,
             probe_count: 0,

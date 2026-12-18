@@ -125,11 +125,12 @@ pub(super) fn draw(
     pages: &wgpu::TextureView,
     fallback_uvs: &wgpu::Buffer,
     mesh: &ScatterMesh,
+    owners: &[(u32,u32)],
     color: [f32; 4],
     material_index: u32,
     capacity: usize,
 ) -> Draw {
-    let vertices: Vec<LitVertex> = mesh
+    let mut vertices: Vec<LitVertex> = mesh
         .positions
         .chunks_exact(3)
         .zip(mesh.normals.chunks_exact(3))
@@ -158,6 +159,13 @@ pub(super) fn draw(
             previous_position: p.try_into().unwrap(),
         })
         .collect();
+    let mut first = 0;
+    for &(end, owner) in owners {
+        for v in &mut vertices[first..end as usize] {
+            v.object_id = owner;
+        }
+        first = end as usize;
+    }
     let vertex = context
         .device
         .create_buffer_init(&wgpu::util::BufferInitDescriptor {

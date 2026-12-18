@@ -4,6 +4,7 @@ pub(super) mod cache;
 use cache::Key;
 mod draw;
 mod pipeline;
+pub(super) mod pick;
 mod prepare;
 mod shader;
 mod transmission;
@@ -143,8 +144,13 @@ pub(super) fn parse(value: wasm_bindgen::JsValue) -> Result<Vec<ScatterBatch>, W
 pub(super) fn set(
     runtime: &mut Forge3DRuntime,
     value: wasm_bindgen::JsValue,
+    ranges: wasm_bindgen::JsValue,
 ) -> Result<(), WebError> {
     let inputs = parse(value)?;
+    let owners:Vec<Vec<(u32,u32)>> = if ranges.is_undefined() { vec![] } else {
+        serde_wasm_bindgen::from_value(ranges).map_err(|e| invalid(e.to_string()))?
+    };
+    pick::validate_ranges(&inputs, &owners)?;
     let materials = &runtime
         .lighting
         .as_ref()
@@ -170,6 +176,7 @@ pub(super) fn set(
     let resources = build(
         runtime,
         inputs,
+        &owners,
         &runtime
             .scene
             .as_ref()

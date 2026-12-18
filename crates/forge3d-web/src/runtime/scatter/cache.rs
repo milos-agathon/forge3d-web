@@ -20,6 +20,9 @@ pub(super) enum Key {
         linear: bool,
         optical: Option<u32>,
     },
+    Pick(ShaderFeatures,u32),
+    Ground(ShaderFeatures,u32),
+    Resolve(u32),
     Shadow(ShaderFeatures, i32, u32, u32),
     Mip(Format),
     Blit(Format),
@@ -298,6 +301,17 @@ fn plan(r: &Forge3DRuntime) -> Result<Vec<Key>, WebError> {
             keys.push(key)
         }
     };
+    if r.picking && (r.terrain.is_some() || r.scatter.is_some()) {
+        let n = pick::samples(r);
+        add(Key::Resolve(n));
+        if let Some(terrain) = &r.terrain {
+            let features = crate::runtime::shader_variants::runtime_terrain_lighting_features(r)?;
+            add(Key::Ground(terrain.specialize(features), n));
+        }
+        if r.scatter.is_some() {
+            add(Key::Pick(crate::runtime::shader_variants::runtime_lighting_features(r)?,n));
+        }
+    }
     let fmt = r.surface_state.as_ref().map(|s| s.config.format);
     let Some(s) = &r.scatter else {
         if r.postfx.is_some()
@@ -424,6 +438,11 @@ fn plan(r: &Forge3DRuntime) -> Result<Vec<Key>, WebError> {
 fn factory(r: &Forge3DRuntime, k: Key) -> Box<dyn FnOnce() -> Job> {
     let device = r.context.as_ref().unwrap().device.clone();
     match k {
+        Key::Resolve(n) => return Box::new(move || pick::resolve_job(&device,n)),
+        Key::Ground(f,n) => {
+            let layout = r.terrain_pipeline_cache.as_ref().unwrap().layout_for(f).clone();
+            return Box::new(move || pick::ground_job(&device,&layout,f,n));
+        }
         Key::Blit(fmt) => return Box::new(move || blit(&device, fmt)),
         Key::Mip(fmt) => return Box::new(move || transmission::mip_pipeline(&device, fmt)),
         _ => {}
@@ -465,6 +484,7 @@ fn factory(r: &Forge3DRuntime, k: Key) -> Box<dyn FnOnce() -> Job> {
             })
         };
         match k {
+            Key::Pick(f,n) => pick::object_job(&device,layouts,f,n),
             Key::Shadow(f, constant, slope, clamp) => pipeline::create_shadow(
                 &device,
                 layouts,

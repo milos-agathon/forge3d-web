@@ -2,7 +2,7 @@ use crate::runtime::{offline::CapturePass, shadows::SHADOW_DEPTH_FORMAT, terrain
 const VERTEX_ATTRIBUTES: [wgpu::VertexAttribute; 8] = wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x4,2=>Float32x3,3=>Float32x2,4=>Uint32,5=>Float32x4,6=>Uint32,12=>Float32x3];
 const INSTANCE_ATTRIBUTES: [wgpu::VertexAttribute; 5] =
     wgpu::vertex_attr_array![7=>Float32x4,8=>Float32x4,9=>Float32x4,10=>Float32x4,11=>Float32x4];
-const VERTEX_BUFFERS: [wgpu::VertexBufferLayout<'static>; 2] = [
+pub(super) const VERTEX_BUFFERS: [wgpu::VertexBufferLayout<'static>; 2] = [
     wgpu::VertexBufferLayout {
         array_stride: std::mem::size_of::<super::LitVertex>() as u64,
         step_mode: wgpu::VertexStepMode::Vertex,

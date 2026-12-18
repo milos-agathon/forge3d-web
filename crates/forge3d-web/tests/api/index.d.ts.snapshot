@@ -2972,7 +2972,15 @@ export declare class Forge3DRuntime {
   getScatterStats(): ScatterFrameStats;
   getScatterMemoryReport(): ScatterMemoryReport;
   getProbeMemoryReport(): TerrainProbeMemoryReport;
-  setScatterBatches(batches: readonly (TerrainScatterBatch | ScatterBatchInput | ScatterBatchSnapshot)[]): void;
+  /** Opt in before preparing display pipelines. Each successful render produces a new token. */
+  enableObjectPicking(): void;
+  readonly submittedFrame: object | undefined;
+  /** Physical top-left pixel. Null means background. Terrain is 1. Scatter defaults to
+   * 0x100000 + flattened instance index. Depth is WebGPU device depth. */
+  pickPixel(frame: object, x: number, y: number): Promise<{ kind: "terrain" | "object"; id: number; depth: number } | null>;
+  /** Optional per-batch [exclusive vertex end, owner ID] ranges cover one mesh with
+   * one transform. Use IDs 2..0xfffff, or an empty list for automatic instance IDs. */
+  setScatterBatches(batches: readonly (TerrainScatterBatch | ScatterBatchInput | ScatterBatchSnapshot)[], owners?: readonly (readonly (readonly [number, number])[])[]): void;
   setLightingProbes(probes: TerrainLightingProbes | TerrainProbeSnapshot | null): void;
 
   static create(
