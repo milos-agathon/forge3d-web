@@ -390,6 +390,7 @@ test("every Playwright spec uses the automatic shared WebGPU guard", () => {
     "device_loss.spec.ts",
     "firefox_input_lifecycle.spec.ts",
     "interactive_viewer.spec.ts",
+    "object_picking.spec.ts",
     "realm_coordination.spec.ts",
     "realm_coordination_real.spec.ts",
     "saf02_page_composition.spec.ts",

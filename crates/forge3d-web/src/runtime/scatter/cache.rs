@@ -228,6 +228,23 @@ impl Cache {
         Ok(self.prepare_keys(plan(r)?, |key, index| self.start(r, key, index)))
     }
 
+    // A separate Cache owns the generation, job lanes and failures. Only replay
+    // features already installed on the submitted frame.
+    pub(in crate::runtime) fn prepare_pick(&self, r: &Forge3DRuntime) -> Preparation {
+        let mut keys = Vec::new();
+        if r.picking && (r.terrain.is_some() || r.scatter.is_some()) {
+            let n = pick::samples(r);
+            keys.push(Key::Resolve(n));
+            if let Some(t) = &r.terrain {
+                keys.push(Key::Ground(t.features, n));
+            }
+            if let Some(s) = &r.scatter {
+                keys.push(Key::Pick(s.features, n));
+            }
+        }
+        self.prepare_keys(keys, |key, index| self.start(r, key, index))
+    }
+
     fn prepare_keys(
         &self,
         keys: Vec<Key>,
@@ -301,17 +318,6 @@ fn plan(r: &Forge3DRuntime) -> Result<Vec<Key>, WebError> {
             keys.push(key)
         }
     };
-    if r.picking && (r.terrain.is_some() || r.scatter.is_some()) {
-        let n = pick::samples(r);
-        add(Key::Resolve(n));
-        if let Some(terrain) = &r.terrain {
-            let features = crate::runtime::shader_variants::runtime_terrain_lighting_features(r)?;
-            add(Key::Ground(terrain.specialize(features), n));
-        }
-        if r.scatter.is_some() {
-            add(Key::Pick(crate::runtime::shader_variants::runtime_lighting_features(r)?,n));
-        }
-    }
     let fmt = r.surface_state.as_ref().map(|s| s.config.format);
     let Some(s) = &r.scatter else {
         if r.postfx.is_some()

@@ -337,12 +337,62 @@ pub(in crate::runtime) async fn read(
     if !r.picking || x >= r.width || y >= r.height {
         return Err(invalid("Invalid pick request"));
     }
+    if r.scene.as_ref().is_some_and(|s| s.world_bundle.is_some()) {
+        return Err(WebError::new(
+            Forge3DErrorCode::UnsupportedFeature,
+            "pickPixel does not support world-bundle scene geometry",
+        )
+        .with_reason("world_geometry"));
+    }
     if r.scatter.is_none() && r.terrain.is_none() {
         return Ok(vec![0; 8]);
     }
+    match r.pick_pipelines.prepare_pick(r).usable() {
+        Ok(true) => {}
+        Ok(false) => return Err(invalid("Pick pipelines pending").with_reason("pending")),
+        Err(_) => {
+            return Err(WebError::new(
+                Forge3DErrorCode::ShaderCompilationFailed,
+                "Pick pipeline compilation failed",
+            )
+            .with_reason("failed"))
+        }
+    }
+    // Pop both scopes before yielding so unrelated GPU work cannot enter them.
+    let device = &r.context.as_ref().unwrap().device;
+    let oom = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+    let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let submitted = submit(r, x, y);
+    let validation = validation.pop();
+    let oom = oom.pop();
+    let (validation, oom) = (validation.await, oom.await);
+    if let Some(error) = oom.or(validation) {
+        r.release_pick_target();
+        let (code, reason) = match error {
+            wgpu::Error::OutOfMemory { .. } => {
+                (Forge3DErrorCode::OutOfMemory, "pick_out_of_memory")
+            }
+            _ => (Forge3DErrorCode::InternalError, "pick_validation"),
+        };
+        return Err(
+            WebError::new(code, format!("Pick target or submission failed: {error}"))
+                .with_reason(reason),
+        );
+    }
+    submitted?;
+    let ctx = r.context.as_ref().unwrap();
+    let target = r.pick_target.as_ref().unwrap();
+    let bytes = map_readback_buffer(ctx, &target.buffer, 32).await?;
+    Ok(bytes
+        .chunks_exact(4)
+        .map(|v| u32::from_le_bytes(v.try_into().unwrap()))
+        .collect())
+}
+
+fn submit(r: &mut Forge3DRuntime, x: u32, y: u32) -> Result<(), WebError> {
     let n = samples(r);
     let lookup = |key| {
-        r.object_pipelines
+        r.pick_pipelines
             .pipeline(key)
             .ok_or_else(|| invalid("Pick pipeline unavailable"))
     };
@@ -432,11 +482,7 @@ pub(in crate::runtime) async fn read(
         target.result.texture().size(),
     );
     ctx.queue.submit([encoder.finish()]);
-    let bytes = map_readback_buffer(ctx, &target.buffer, 32).await?;
-    Ok(bytes
-        .chunks_exact(4)
-        .map(|v| u32::from_le_bytes(v.try_into().unwrap()))
-        .collect())
+    Ok(())
 }
 
 #[cfg(test)]

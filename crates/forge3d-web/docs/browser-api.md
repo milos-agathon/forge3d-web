@@ -206,8 +206,18 @@ If a required pipeline fails to compile, `ready` rejects and `render()` throws
 a `Forge3DError` with `details.reason === "failed"`. Remove the affected batch
 or replace the runtime before retrying.
 
-Accept a pick only if the latest `render()` after the last state or camera
-change returned `true`.
+Call `enableObjectPicking()` before rendering. Each successful submission
+starts independent pick preparation. Save `runtime.submittedFrame`, await
+`runtime.preparePickPipelines().ready` and pass that token and physical
+top-left pixel coordinates to `runtime.pickPixel(frame, x, y)`. A mutation
+invalidates the token when applied. A pending or failed pick rejects with
+`details.reason` of `pending` or `failed` and does not affect display readiness.
+Only a successful background read returns null.
+
+Picking assumes display batch order of opaque, then transmissive, then blend
+back to front. World-bundle scene geometry rejects with `world_geometry`.
+GPU validation and allocation failures reject with `pick_validation` and
+`pick_out_of_memory` respectively.
 
 Check `Forge3DError.details.reason` before retrying preparation or a readback.
 

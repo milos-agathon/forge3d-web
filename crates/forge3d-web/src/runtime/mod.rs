@@ -73,6 +73,7 @@ pub struct Forge3DRuntime {
     vectors: Option<vector::Resources>,
     scatter: Option<scatter::ScatterResources>,
     object_pipelines: scatter::cache::Cache,
+    pick_pipelines: scatter::cache::Cache,
     picking: bool,
     pick_target: Option<scatter::pick::Target>,
     coverage: std::cell::RefCell<Option<frame::coverage::CoverageTargets>>,
@@ -232,6 +233,7 @@ impl Forge3DRuntime {
         self.vectors = None;
         self.scatter = None;
         self.object_pipelines = Default::default();
+        self.pick_pipelines = Default::default();
         self.coverage.get_mut().take();
         self.lighting = None;
         self.textures = None;
@@ -257,7 +259,11 @@ impl Forge3DRuntime {
         if self.offline.is_some() {
             return Ok(false);
         }
-        render_runtime(self).map_err(to_js_error)
+        let submitted = render_runtime(self).map_err(to_js_error)?;
+        if submitted && self.picking {
+            self.pick_pipelines.prepare_pick(self);
+        }
+        Ok(submitted)
     }
 
     #[wasm_bindgen(js_name = screenshot)]
@@ -277,6 +283,12 @@ impl Forge3DRuntime {
     pub fn release_pick_target(&mut self) {
         self.pick_target = None;
         self.memory.release(scatter::pick::KEY);
+    }
+
+    #[wasm_bindgen(js_name = preparePickPipelines)]
+    pub fn prepare_pick_pipelines(&mut self) -> Result<JsValue, JsValue> {
+        self.guard_mutation()?;
+        self.pick_pipelines.prepare_pick(self).js()
     }
 
     #[wasm_bindgen(js_name = pickPixel)]
@@ -1155,6 +1167,7 @@ mod tests {
             environment: None,
             scatter: None,
             object_pipelines: Default::default(),
+            pick_pipelines: Default::default(),
             picking: false,
             pick_target: None,
             coverage: Default::default(),

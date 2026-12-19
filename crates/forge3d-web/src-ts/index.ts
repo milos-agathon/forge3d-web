@@ -2840,6 +2840,7 @@ interface WasmRuntime {
   readPostFxIntermediate?(name: string): Promise<PostFxFrame>;
   setScene?(scene: SceneSnapshot): void;
   prepareObjectPipelines?(): ObjectPipelinePreparation;
+  preparePickPipelines?(): ObjectPipelinePreparation;
   enableObjectPicking?(): void;
   releasePickTarget?(): void;
   pickPixel?(x: number, y: number): Promise<Uint32Array>;
@@ -3212,14 +3213,23 @@ export class Forge3DRuntime {
    * ready rejection) or "missing_during_encoding".
    */
   prepareObjectPipelines(): ObjectPipelinePreparation {
+    return this.#preparePipelines("prepareObjectPipelines");
+  }
+
+  /** Independent readiness for the latest submitted frame. */
+  preparePickPipelines(): ObjectPipelinePreparation {
+    return this.#preparePipelines("preparePickPipelines");
+  }
+
+  #preparePipelines(method: "prepareObjectPipelines" | "preparePickPipelines"): ObjectPipelinePreparation {
     this.#assertNotDisposed();
     this.#operations.assertDisplay();
-    if (!this.#inner.prepareObjectPipelines) throw new Forge3DError("UNSUPPORTED_FEATURE", "Object pipeline preparation unavailable");
+    if (!this.#inner[method]) throw new Forge3DError("UNSUPPORTED_FEATURE", method + " unavailable");
     if (this.#captureInFlight()) {
-      throw new Forge3DError("INVALID_INPUT", "Cannot prepare object pipelines during capture", { reason: "capture_in_flight" });
+      throw new Forge3DError("INVALID_INPUT", "Cannot prepare pipelines during capture", { reason: "capture_in_flight" });
     }
     try {
-      const job = this.#inner.prepareObjectPipelines();
+      const job = this.#inner[method]();
       return { ...job, ready: job.ready.catch(error => {
         const failure = Forge3DError.from(error);
         throw new Forge3DError(failure.code, failure.message, { reason: "failed", cause: failure.details });
@@ -3256,9 +3266,11 @@ export class Forge3DRuntime {
     }
     const samples = await this.#exclusiveReadback(async () => {
       check();
-      return this.#inner.pickPixel!(x, y);
+      const result = await this.#inner.pickPixel!(x, y);
+      // Validate before capture completion flushes queued setters.
+      check();
+      return result;
     });
-    check();
     const depths = new Float32Array(samples.buffer, samples.byteOffset + 16, 4);
     const owners = new Map<number, { id: number; depth: number; coverage: number }>();
     for (let i = 0; i < 4; i++) {
@@ -4098,7 +4110,12 @@ export class Forge3DRuntime {
   }
   #captureInFlight():boolean{return this.#operations.capturing;}
   #assertNotDisposed():void{this.#operations.assertLive();}
-  #runOrQueue(operation:()=>void):void{this.#submittedFrame = undefined; this.#operations.mutate(operation);}
+  #runOrQueue(operation: () => void): void {
+    this.#operations.mutate(() => {
+      this.#submittedFrame = undefined;
+      operation();
+    });
+  }
 
 }
 

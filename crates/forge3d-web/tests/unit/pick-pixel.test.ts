@@ -43,10 +43,15 @@ it("rejects foreign, superseded, declined and out-of-bounds requests without GPU
   expect(native.pickPixel).not.toHaveBeenCalled();
 });
 
-it("invalidates both active and waiting reads on a queued resize", async () => {
+it("finishes the active read and invalidates waiting reads when resize flushes", async () => {
   const { runtime, native, token } = fixture([1],[.5]);
   const reads = [runtime.pickPixel(token,1,2),runtime.pickPixel(token,2,3)];
   runtime.resize({width:8,height:8,devicePixelRatio:1});
-  await Promise.all(reads.map(read=>expect(read).rejects.toThrow(/Stale/)));
+  expect(runtime.submittedFrame).toBe(token);
+  await Promise.all([
+    expect(reads[0]).resolves.toMatchObject({ id: 1 }),
+    expect(reads[1]).rejects.toThrow(/Stale/),
+  ]);
+  expect(runtime.submittedFrame).toBeUndefined();
   expect(native.pickPixel).toHaveBeenCalledOnce();
 });

@@ -2975,8 +2975,12 @@ export declare class Forge3DRuntime {
   /** Opt in before preparing display pipelines. Each successful render produces a new token. */
   enableObjectPicking(): void;
   readonly submittedFrame: object | undefined;
+  /** Pick preparation is independent of display readiness. */
+  preparePickPipelines(): ObjectPipelinePreparation;
   /** Physical top-left pixel. Null means background. Terrain is 1. Scatter defaults to
-   * 0x100000 + flattened instance index. Depth is WebGPU device depth. */
+   * 0x100000 + flattened instance index. Depth is WebGPU device depth.
+   * Submit opaque, then transmissive, then back-to-front blend batches.
+   * World-bundle geometry is unsupported. Pending or failed picks reject. */
   pickPixel(frame: object, x: number, y: number): Promise<{ kind: "terrain" | "object"; id: number; depth: number } | null>;
   /** Optional per-batch [exclusive vertex end, owner ID] ranges cover one mesh with
    * one transform. Use IDs 2..0xfffff, or an empty list for automatic instance IDs. */

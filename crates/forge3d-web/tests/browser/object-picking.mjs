@@ -16,6 +16,7 @@ export async function testObjectPicking(api) {
     throw Error("No submitted frame");
   };
   const check = async (name, expected, x=64, y=64) => {
+    await web.preparePickPipelines().ready;
     const hit = await web.pickPixel(web.submittedFrame,x,y);
     results.push({name,hit});
     assert((hit?.id ?? 0) === expected && (!hit || hit.depth > 0 && hit.depth < 1), name + " " + JSON.stringify(hit));
@@ -44,7 +45,14 @@ export async function testObjectPicking(api) {
     await display();
     const base=web.getMemoryReport().currentBytes;
     await check("single sample instance",0x100000);
-    assert(web.getMemoryReport().currentBytes === base+128*128*8+64,"single allocation");
+    // Slot zero is the implicit legacy material. Slot one is authored opaque.
+    const allocated = () => web.getMemoryReport().currentBytes;
+    assert(allocated() === base+128*128*8+64,"legacy allocation " + (allocated()-base));
+    web.setScatterBatches([quad(1,1)]);
+    await display();
+    const before = allocated();
+    await check("authored opaque MSAA",0x100000);
+    assert(allocated() === before+128*128*8*3,"four samples replace one " + (allocated()-before));
     await check("background",0,4,4);
     web.setTerrain({width:5,height:5,heights:new Float32Array(25),domain:[0,1],spacing:[1,1],exaggeration:1});
     const layers=new api.VectorLayers();
@@ -55,7 +63,7 @@ export async function testObjectPicking(api) {
       ["opaque",1,.25,42], ["blended foreground",2,.25,42], ["zero alpha",3,.25,17],
       ["transmissive",4,.25,42], ["masked hole",5,.25,17], ["masked solid",5,.75,42]
     ]) {
-      web.setScatterBatches([quad(2,slot,uv),quad(1,1)],[[[4,42]],[[4,17]]]);
+      web.setScatterBatches([quad(1,1),quad(2,slot,uv)],[[[4,17]],[[4,42]]]);
       await display();
       await check(name,expected);
     }
@@ -75,6 +83,57 @@ export async function testObjectPicking(api) {
     const resized=web.getMemoryReport().currentBytes;
     await check("resized terrain",1,48,48);
     assert(web.getMemoryReport().currentBytes===resized+96*96*8+64,"resize releases target");
+    const rejected = async reason => {
+      const error = await web.pickPixel(web.submittedFrame,48,48).then(() => null, e => e);
+      assert(error?.details?.reason === reason, reason + " " + error);
+      results.push({reason});
+    };
+    // Inject at submit, then at creation on the retry. Both must drop the target.
+    const submit = device.queue.submit;
+    device.queue.submit = function(commands) { return submit.call(this, [...commands, ...commands]); };
+    try { await rejected("pick_validation"); } finally { device.queue.submit = submit; }
+    assert(allocated() === resized, "invalid target released");
+    const create = device.createTexture;
+    device.createTexture = function(desc) {
+      return create.call(this, desc.label === "pick-ids" ? {...desc, usage: 0} : desc);
+    };
+    try { await rejected("pick_validation"); } finally { device.createTexture = create; }
+    const pop = device.popErrorScope;
+    let pops = 0;
+    device.popErrorScope = async function() {
+      const index = ++pops;
+      const actual = await pop.call(this);
+      return index === 2 ? new GPUOutOfMemoryError("injected") : actual;
+    };
+    try { await rejected("pick_out_of_memory"); } finally { device.popErrorScope = pop; }
+    assert(allocated() === resized, "OOM target released");
+    await check("retry after validation and OOM",1,48,48);
+
+    // Keep a new terrain variant unresolved across another presentation, then fail it.
+    const compile = device.createRenderPipelineAsync;
+    let fail;
+    device.createRenderPipelineAsync = function(desc) {
+      if (desc.label === "pick-terrain") return new Promise((_, reject) => { fail = reject; });
+      return compile.call(this, desc);
+    };
+    const lights = new api.LightCollection();
+    lights.add({type:"point", position:[1,3,1], range:10, color:[1,1,1], intensity:1});
+    web.setLighting(lights.snapshot());
+    await display();
+    await new Promise(done => setTimeout(done, 0));
+    const pick = web.preparePickPipelines();
+    assert(fail && pick.pending && web.render(), "display while pick pending");
+    await rejected("pending");
+    fail(Error("injected pick compile failure"));
+    await pick.ready.then(() => assert(false,"expected rejection"), e => assert(e.details.reason==="failed","pick failure"));
+    device.createRenderPipelineAsync = compile;
+    await display();
+    await rejected("failed");
+    const scene = new api.Forge3DScene();
+    scene.addGroundPlane({name:"occluder",size:[2,2],color:[1,1,1,1]});
+    web.setScene(scene.snapshot());
+    await display();
+    await rejected("world_geometry");
     assert(!errors.length,"GPU validation");
     return results;
   } finally { web.dispose(); }
