@@ -149,6 +149,23 @@ export async function testObjectPicking(api) {
     await display();
     await rejected("world_geometry");
     assert(!errors.length,"GPU validation");
+    // A real WASM preparation joins both lane futures. Neither the owner
+    // nor the warm-up will resolve the barrier after disposal.
+    const blocked = await api.Forge3DRuntime.create(document.createElement("canvas"), {
+      width: 32, height: 32, devicePixelRatio: 1, clearColor: [0,0,0,0],
+    });
+    try {
+      blocked.enableObjectPicking(new Promise(() => {}));
+      blocked.setTerrain({width:5,height:5,heights:new Float32Array(25),domain:[0,1],spacing:[1,1],exaggeration:1});
+      const jobs = blocked.preparePickPipelines();
+      assert(jobs.pending >= 2, "both lanes queued");
+      blocked.dispose();
+      const retired = await Promise.race([
+        jobs.ready.then(() => false, error => /cache retired/i.test(error.message)),
+        new Promise(resolve => setTimeout(() => resolve(false), 1000)),
+      ]);
+      assert(retired, "pick lanes did not drain on disposal");
+    } finally { blocked.dispose(); }
     return results;
   } finally { web.dispose(); }
 }

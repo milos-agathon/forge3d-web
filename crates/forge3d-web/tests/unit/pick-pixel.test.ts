@@ -1,19 +1,21 @@
 import { expect, it, vi } from "vitest";
-import { Forge3DRuntime } from "../../src-ts/index.js";
+import { Forge3DRuntime, Forge3DScene, LightCollection } from "../../src-ts/index.js";
 
-function fixture(ids: number[], depths: number[]) {
+function fixture(ids: number[], depths: number[], warmup?: Promise<void>) {
   const values = new Uint32Array(8);
   values.set(ids);
   new Float32Array(values.buffer, 16).set(depths);
   const native = {
     width: 10, height: 10, clearColor: () => [0,0,0,1],
-    getCapabilities: () => ({ deviceState: "ready" }), enableObjectPicking() {},
+    getCapabilities: () => ({ deviceState: "ready" }), enableObjectPicking: vi.fn((_barrier?: Promise<void>) => {}),
+    setDeviceLostCallback: vi.fn((_callback?: (error: unknown) => void) => {}),
+    setScatterBatches() {}, setScene() {}, setTerrain() {}, setCamera() {}, setTimeSeconds() {}, setLighting() {},
     render: vi.fn(() => true), resize() {}, dispose() {},
     preparePickPipelines: vi.fn(() => ({ generation: 1, pending: 0, ready: Promise.resolve() })),
     pickPixel: vi.fn(async () => values)
   };
   const runtime = Reflect.construct(Forge3DRuntime, [native]) as Forge3DRuntime;
-  runtime.enableObjectPicking();
+  runtime.enableObjectPicking(warmup);
   runtime.render();
   return { runtime, native, token: runtime.submittedFrame! };
 }
@@ -83,4 +85,54 @@ it("rejects a mutation queued between native read completion and capture cleanup
   runtime.resize({width:8,height:8,devicePixelRatio:1});
   expect(runtime.submittedFrame).toBe(token);
   await expect(pick).rejects.toMatchObject({ details: { reason: "stale_frame" } });
+});
+
+it.each(["dispose", "loss", "timeout"])("releases both blocked pick lanes on %s", async event => {
+  vi.useFakeTimers();
+  try {
+    const { runtime, native } = fixture([], [], new Promise(() => {}));
+    const barrier = native.enableObjectPicking.mock.calls[0]![0]!;
+    const start = vi.fn();
+    const jobs = [barrier.then(start), barrier.then(start)];
+    await vi.advanceTimersByTimeAsync(event === "timeout" ? 29_999 : 0);
+    expect(start).not.toHaveBeenCalled();
+    if (event === "dispose") runtime.dispose();
+    else if (event === "loss") native.setDeviceLostCallback.mock.calls[0]![0]!(Error("lost"));
+    else await vi.advanceTimersByTimeAsync(1);
+    await Promise.all(jobs);
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally { vi.useRealTimers(); }
+});
+
+it("keeps an active hit across queued time and lighting, retiring the token for new reads", async () => {
+  const { runtime, token } = fixture([42], [.5]);
+  const active = runtime.pickPixel(token, 1, 2);
+  const queued = runtime.pickPixel(token, 1, 2);
+  runtime.setTimeSeconds(1);
+  runtime.setLighting(new LightCollection().snapshot());
+  await expect(active).resolves.toMatchObject({ id: 42 });
+  await expect(queued).rejects.toMatchObject({ details: { reason: "stale_frame" } });
+  expect(runtime.submittedFrame).toBeUndefined();
+});
+
+it.each(["camera", "scene", "scatter", "terrain", "enable"])("rejects an active pick across a queued %s change", async change => {
+  const { runtime, token } = fixture([42], [.5]);
+  const active = runtime.pickPixel(token, 1, 2);
+  switch (change) {
+    case "camera": runtime.setCamera({position:[0,8,0],target:[0,0,0],up:[0,0,-1],fovYDegrees:60,near:.1,far:100}); break;
+    case "scene": runtime.setScene(new Forge3DScene().snapshot()); break;
+    case "scatter": runtime.setScatterBatches([]); break;
+    case "terrain": runtime.setTerrain({width:5,height:5,heights:new Float32Array(25),domain:[0,1],spacing:[1,1],exaggeration:1}); break;
+    case "enable": runtime.enableObjectPicking(); break;
+  }
+  await expect(active).rejects.toMatchObject({ details: { reason: "stale_frame" } });
+});
+
+it("allows polling deferred preparation across disposal without observing ready", async () => {
+  const { runtime, token } = fixture([], []);
+  const active = runtime.pickPixel(token, 1, 2);
+  expect(runtime.preparePickPipelines().generation).toBe(-1);
+  runtime.dispose();
+  await expect(active).rejects.toMatchObject({ code: "RUNTIME_DISPOSED" });
 });

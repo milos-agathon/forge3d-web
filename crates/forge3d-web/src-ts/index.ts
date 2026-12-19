@@ -2957,7 +2957,8 @@ export class Forge3DRuntime {
   readonly #operations: RuntimeOperations;
   #submittedFrame: object | undefined;
   #picking = false;
-  #mutationRevision = 0;
+  #pickRevision = 0;
+  #releasePickWarmup?: () => void;
   #deviceLossError: Forge3DError | undefined;
   #vectorState: { input: VectorLayers | VectorSnapshot; terrain: TerrainHeightmapInput | undefined; geometryRevision: number; highlightRevision: number } | undefined;
   #geospatialTerrain: TerrainDataset | TerrainHeightmapInput | undefined;
@@ -3001,6 +3002,7 @@ export class Forge3DRuntime {
         ? normalized
         : new Forge3DError("DEVICE_LOST", normalized.message, normalized.details);
       this.#deviceLossError = deviceLoss;
+      this.#releasePickWarmup?.();
       this.#submittedFrame = undefined;
       if (this.#picking && !this.#operations.disposed) {
         void this.#operations.waitForCapture().then(() => {
@@ -3182,7 +3184,7 @@ export class Forge3DRuntime {
    * set can change during compilation.
    * With picking enabled, save submittedFrame after a successful render(),
    * await preparePickPipelines().ready, then pass the token to pickPixel().
-   * Discard the pick if the frame changes or a mutation is requested.
+   * A new render or a change to owners, geometry or projection invalidates the pick.
    * @throws Forge3DError with details.reason "failed" if a required pipeline
    * failed to compile. Remove the affected batch or replace the runtime.
    */
@@ -3192,6 +3194,7 @@ export class Forge3DRuntime {
       return false;
     }
     try {
+      this.#pickRevision++;
       this.#submittedFrame = undefined;
       const submitted = (this.#inner.render as unknown as () => boolean)();
       if (submitted && this.#picking) this.#submittedFrame = Object.freeze({});
@@ -3219,7 +3222,7 @@ export class Forge3DRuntime {
   }
 
   /** Independent of display readiness. During capture, generation -1 and pending 1
-   * indicate that ready waits for capture completion and subsequent preparation. */
+   * are placeholders, not a cache generation. Await ready for subsequent preparation. */
   preparePickPipelines(): ObjectPipelinePreparation {
     return this.#preparePipelines("preparePickPipelines");
   }
@@ -3231,6 +3234,7 @@ export class Forge3DRuntime {
     if (this.#captureInFlight()) {
       if (method === "preparePickPipelines") {
         const ready = this.#operations.waitForCapture().then(() => this.preparePickPipelines().ready);
+        void ready.catch(() => {}); // Polling callers may only inspect pending.
         return { generation: -1, pending: 1, ready };
       }
       throw new Forge3DError("INVALID_INPUT", "Cannot prepare pipelines during capture", { reason: "capture_in_flight" });
@@ -3251,8 +3255,14 @@ export class Forge3DRuntime {
     this.#assertNotDisposed();
     if (!this.#inner.enableObjectPicking) throw new Forge3DError("UNSUPPORTED_FEATURE", "Object picking unavailable");
     // A failed speculative warm-up falls back to the runtime's own jobs.
-    const barrier = warmup?.catch(() => {});
-    this.#runOrQueue(() => {
+    const settled = warmup?.catch(() => {});
+    this.#changePickMapping(() => {
+      let barrier: Promise<void> | undefined;
+      if (settled && !this.#picking && !this.#deviceLossError) {
+        const release = new Promise<void>(resolve => { this.#releasePickWarmup = resolve; });
+        const timer = setTimeout(this.#releasePickWarmup!, 30_000);
+        barrier = Promise.race([settled, release]).finally(() => clearTimeout(timer));
+      }
       this.#inner.enableObjectPicking!(barrier);
       this.#picking = true;
     });
@@ -3261,12 +3271,12 @@ export class Forge3DRuntime {
   get submittedFrame(): object | undefined { return this.#submittedFrame; }
 
   async pickPixel(frame: object, x: number, y: number): Promise<{ kind: "terrain" | "object"; id: number; depth: number } | null> {
-    const revision = this.#mutationRevision;
-    const check = () => {
+    const revision = this.#pickRevision;
+    const check = (completed = false) => {
       this.#assertNotDisposed();
       this.#operations.assertDisplay();
       if (this.#deviceLossError) throw this.#deviceLossError;
-      if (!frame || frame !== this.#submittedFrame || revision !== this.#mutationRevision) {
+      if ((!completed && (!frame || frame !== this.#submittedFrame)) || revision !== this.#pickRevision) {
         throw new Forge3DError("INVALID_INPUT", "Stale pick frame", { reason: "stale_frame" });
       }
     };
@@ -3280,7 +3290,7 @@ export class Forge3DRuntime {
     });
     // Include mutations queued during capture cleanup, even after the native
     // promise settles. No further yield before resolving the decoded hit.
-    check();
+    check(true);
     const depths = new Float32Array(samples.buffer, samples.byteOffset + 16, 4);
     const owners = new Map<number, { id: number; depth: number; coverage: number }>();
     for (let i = 0; i < 4; i++) {
@@ -3318,7 +3328,7 @@ export class Forge3DRuntime {
     const vectorTerrain = terrain?.kind === "terrain" ? terrain.terrain : undefined;
     const vectors = scene.vectors;
     const payload = vectors === undefined ? scene : { ...scene, vectorPacket: vectors === null ? null : getSceneVectorPacket(scene,scene.revision) ?? compileVectorPacket(vectors, vectorTerrain) };
-    this.#runOrQueue(() => {
+    this.#changePickMapping(() => {
       this.#inner.setScene?.(payload as SceneSnapshot);
       this.#geospatialVectorEpoch++;this.#geospatialVectorAbort?.abort();
       this.#geospatialTerrain=vectorTerrain;
@@ -3466,7 +3476,7 @@ export class Forge3DRuntime {
     if (!this.#inner.setScatterBatches) throw new Forge3DError("UNSUPPORTED_FEATURE", "Runtime does not support terrain scatter");
     const snapshot = normalizeScatterBatches(batches);
     const ranges = owners?.map(batch => batch.map(([end, id]) => [end, id]));
-    this.#runOrQueue(() => this.#inner.setScatterBatches!(snapshot, ranges));
+    this.#changePickMapping(() => this.#inner.setScatterBatches!(snapshot, ranges));
   }
 
   setLightingProbes(probes: TerrainLightingProbes | TerrainProbeSnapshot | null): void {
@@ -3801,7 +3811,7 @@ export class Forge3DRuntime {
     const normalized = normalizeTerrainHeightmapInput(terrain instanceof TerrainDataset ? terrain.toTerrainInput() : terrain);
     this.#geospatialVectorEpoch++;
     this.#geospatialVectorAbort?.abort();
-    this.#runOrQueue(() => {this.#inner.setTerrain(normalized);this.#geospatialTerrain=terrain;this.#committedTerrain=normalized;});
+    this.#changePickMapping(() => {this.#inner.setTerrain(normalized);this.#geospatialTerrain=terrain;this.#committedTerrain=normalized;});
   }
 
   /**
@@ -3874,7 +3884,7 @@ export class Forge3DRuntime {
         );
       }
       await this.#operations.waitForCapture();
-      this.#runOrQueue(()=>{
+      this.#changePickMapping(()=>{
         this.#inner.setTerrain(decoded);
         this.#geospatialVectorEpoch++;
         this.#geospatialVectorAbort?.abort();
@@ -3963,6 +3973,7 @@ export class Forge3DRuntime {
         ? {}
         : { previousCamera: normalizeCameraInput(options.previousCamera) }),
     });
+    this.#pickRevision++;
     this.#submittedFrame = undefined;
     this.#operations.beginOffline(()=>begin.call(this.#inner,native));
   }
@@ -4093,13 +4104,13 @@ export class Forge3DRuntime {
   setCamera(camera: CameraInput): void {
     this.#assertNotDisposed();
     const normalized = normalizeCameraInput(camera);
-    this.#runOrQueue(() => this.#inner.setCamera(normalized));
+    this.#changePickMapping(() => this.#inner.setCamera(normalized));
   }
 
   resize(size: ResizeInput): void {
     this.#assertNotDisposed();
     const normalized = normalizeResizeInput(size);
-    this.#runOrQueue(() => {
+    this.#changePickMapping(() => {
       this.#inner.resize(normalized);
       this.#width = Math.round(normalized.width * normalized.devicePixelRatio);
       this.#height = Math.round(normalized.height * normalized.devicePixelRatio);
@@ -4113,6 +4124,7 @@ export class Forge3DRuntime {
     }
     this.#deviceLostHandler = undefined;
     this.#pendingDeviceLoss = undefined;
+    this.#releasePickWarmup?.();
     this.#detachDeviceLostRegistration?.();
     this.#detachDeviceLostRegistration = undefined;
     this.#submittedFrame = undefined;
@@ -4120,9 +4132,16 @@ export class Forge3DRuntime {
   }
   #captureInFlight():boolean{return this.#operations.capturing;}
   #assertNotDisposed():void{this.#operations.assertLive();}
+  // Owners, terrain geometry and projection (including the camera) determine
+  // what a submitted pixel means. Invalidate active reads at request time.
+  #changePickMapping(operation: () => void): void {
+    this.#pickRevision++;
+    this.#runOrQueue(operation);
+  }
+
   #runOrQueue(operation: () => void): void {
-    // The caller may already be using the new owner list while a setter is queued.
-    this.#mutationRevision++;
+    // Every applied setter retires the token for NEW reads. Display-only
+    // changes cannot affect samples already captured against this submission.
     this.#operations.mutate(() => {
       this.#submittedFrame = undefined;
       operation();

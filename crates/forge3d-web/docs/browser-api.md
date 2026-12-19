@@ -209,15 +209,20 @@ or replace the runtime before retrying.
 Call `enableObjectPicking()` before rendering. Each successful submission
 starts independent pick preparation. Save `runtime.submittedFrame`, await
 `runtime.preparePickPipelines().ready` and pass that token and physical
-top-left pixel coordinates to `runtime.pickPixel(frame, x, y)`. Requesting any
-mutation during a read rejects the pick with `stale_frame`, even when the
-setter is queued. Applying the setter clears the submitted token.
+top-left pixel coordinates to `runtime.pickPixel(frame, x, y)`. Every applied
+setter retires the token for new reads. An active read can finish across
+queued display changes such as lighting, time and overlay reveal. Requests
+to replace the scene, scatter owners or terrain geometry, enable picking,
+resize or set the camera reject it with `stale_frame` even while queued.
+A token identifies a projected pixel, so changing the camera changes the
+ray and depth interpretation even when the owner table stays the same.
 
 During capture, `preparePickPipelines()` returns `generation: -1`, `pending: 1`.
-Its `ready` waits for capture completion and preparation on the resulting
+This is a placeholder, never a generation to compare. Its `ready` waits for capture completion and preparation on the resulting
 state. Recheck the token after awaiting it. An optional warm-up promise passed
 on the first `enableObjectPicking(warmup)` delays native pick jobs until it
-settles, without blocking display. Bound that promise if compilation may hang.
+settles or 30 seconds elapse, without blocking display. Disposal and device
+loss release both lanes immediately.
 
 A pending or failed pick rejects with
 `details.reason` of `pending` or `failed` and does not affect display readiness.

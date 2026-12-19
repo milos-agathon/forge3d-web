@@ -2976,7 +2976,7 @@ export declare class Forge3DRuntime {
   enableObjectPicking(warmup?: Promise<void>): void;
   readonly submittedFrame: object | undefined;
   /** Independent of display readiness. During capture, generation -1 and pending 1
-   * indicate that ready waits for capture completion and subsequent preparation. */
+   * are placeholders, not a cache generation. Await ready for subsequent preparation. */
   preparePickPipelines(): ObjectPipelinePreparation;
   /** Physical top-left pixel. Null means background. Terrain is 1. Scatter defaults to
    * 0x100000 + flattened instance index. Depth is WebGPU device depth.
@@ -3070,7 +3070,7 @@ export declare class Forge3DRuntime {
    * set can change during compilation.
    * With picking enabled, save submittedFrame after a successful render(),
    * await preparePickPipelines().ready, then pass the token to pickPixel().
-   * Discard the pick if the frame changes or a mutation is requested.
+   * A new render or a change to owners, geometry or projection invalidates the pick.
    * @throws Forge3DError with details.reason "failed" if a required pipeline
    * failed to compile. Remove the affected batch or replace the runtime.
    */

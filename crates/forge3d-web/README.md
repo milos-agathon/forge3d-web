@@ -260,7 +260,7 @@ or replace the runtime before retrying.
 
 With picking enabled, save `submittedFrame` after a successful `render()`,
 await `preparePickPipelines().ready` and pass the token to `pickPixel()`.
-Discard the pick if the frame changes or a mutation is requested.
+A new render or a change to owners, geometry or projection invalidates the pick.
 
 Check `Forge3DError.details.reason` before retrying preparation or a readback.
 
