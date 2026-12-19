@@ -273,8 +273,16 @@ impl Forge3DRuntime {
     }
 
     #[wasm_bindgen(js_name = enableObjectPicking)]
-    pub fn enable_object_picking(&mut self) -> Result<(), JsValue> {
+    pub fn enable_object_picking(&mut self, warmup: Option<js_sys::Promise>) -> Result<(), JsValue> {
         self.guard_mutation()?;
+        #[cfg(target_arch = "wasm32")]
+        if !self.picking {
+            if let Some(done) = warmup {
+                self.pick_pipelines.wait_for_warmup(done);
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = warmup;
         self.picking = true;
         Ok(())
     }

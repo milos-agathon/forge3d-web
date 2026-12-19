@@ -27,7 +27,14 @@ export async function testObjectPicking(api) {
     uvs: new Float32Array(8).fill(uv), indices: Uint32Array.of(0,1,2,0,2,3),
   }, {materialIndex}).toBatch();
   try {
-    web.enableObjectPicking();
+    const warmup = Promise.withResolvers();
+    const compilePick = device.createRenderPipelineAsync;
+    const picks = [];
+    device.createRenderPipelineAsync = function (desc) {
+      if (desc.label?.startsWith("pick-")) picks.push(desc.label);
+      return compilePick.call(this, desc);
+    };
+    web.enableObjectPicking(warmup.promise);
     const camera = {position:[0,8,0],target:[0,0,0],up:[0,0,-1],fovYDegrees:60,near:.1,far:100};
     web.setCamera(camera);
     const m = new api.MaterialCollection();
@@ -43,6 +50,13 @@ export async function testObjectPicking(api) {
     web.setMaterials(m.snapshot());
     web.setScatterBatches([quad(1,0)]);
     await display();
+    const waiting = web.preparePickPipelines();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert(waiting.pending > 0 && !picks.length, "pick jobs must wait for warm-up");
+    warmup.resolve();
+    await waiting.ready;
+    assert(picks.length > 0, "pick jobs did not resume");
+    delete device.createRenderPipelineAsync;
     const base=web.getMemoryReport().currentBytes;
     await check("single sample instance",0x100000);
     // Slot zero is the implicit legacy material. Slot one is authored opaque.

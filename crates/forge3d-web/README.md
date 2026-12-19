@@ -258,8 +258,9 @@ If a required pipeline fails to compile, `ready` rejects and `render()` throws
 a `Forge3DError` with `details.reason === "failed"`. Remove the affected batch
 or replace the runtime before retrying.
 
-Accept a pick only if the latest `render()` after the last state or camera
-change returned `true`.
+With picking enabled, save `submittedFrame` after a successful `render()`,
+await `preparePickPipelines().ready` and pass the token to `pickPixel()`.
+Discard the pick if the frame changes or a mutation is requested.
 
 Check `Forge3DError.details.reason` before retrying preparation or a readback.
 

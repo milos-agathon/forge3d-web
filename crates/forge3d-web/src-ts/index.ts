@@ -2841,7 +2841,7 @@ interface WasmRuntime {
   setScene?(scene: SceneSnapshot): void;
   prepareObjectPipelines?(): ObjectPipelinePreparation;
   preparePickPipelines?(): ObjectPipelinePreparation;
-  enableObjectPicking?(): void;
+  enableObjectPicking?(warmup?: Promise<void>): void;
   releasePickTarget?(): void;
   pickPixel?(x: number, y: number): Promise<Uint32Array>;
   setScatterBatches?(batches: ScatterBatchSnapshot[], owners?: number[][][]): void;
@@ -2957,6 +2957,7 @@ export class Forge3DRuntime {
   readonly #operations: RuntimeOperations;
   #submittedFrame: object | undefined;
   #picking = false;
+  #mutationRevision = 0;
   #deviceLossError: Forge3DError | undefined;
   #vectorState: { input: VectorLayers | VectorSnapshot; terrain: TerrainHeightmapInput | undefined; geometryRevision: number; highlightRevision: number } | undefined;
   #geospatialTerrain: TerrainDataset | TerrainHeightmapInput | undefined;
@@ -3179,8 +3180,9 @@ export class Forge3DRuntime {
    * last frame visible. After each false, call prepareObjectPipelines() again,
    * await its ready promise and repeat until render() returns true. The key
    * set can change during compilation.
-   * Accept a pick only if the latest render() after the last state or camera
-   * change returned true.
+   * With picking enabled, save submittedFrame after a successful render(),
+   * await preparePickPipelines().ready, then pass the token to pickPixel().
+   * Discard the pick if the frame changes or a mutation is requested.
    * @throws Forge3DError with details.reason "failed" if a required pipeline
    * failed to compile. Remove the affected batch or replace the runtime.
    */
@@ -3216,7 +3218,8 @@ export class Forge3DRuntime {
     return this.#preparePipelines("prepareObjectPipelines");
   }
 
-  /** Independent readiness for the latest submitted frame. */
+  /** Independent of display readiness. During capture, generation -1 and pending 1
+   * indicate that ready waits for capture completion and subsequent preparation. */
   preparePickPipelines(): ObjectPipelinePreparation {
     return this.#preparePipelines("preparePickPipelines");
   }
@@ -3226,6 +3229,10 @@ export class Forge3DRuntime {
     this.#operations.assertDisplay();
     if (!this.#inner[method]) throw new Forge3DError("UNSUPPORTED_FEATURE", method + " unavailable");
     if (this.#captureInFlight()) {
+      if (method === "preparePickPipelines") {
+        const ready = this.#operations.waitForCapture().then(() => this.preparePickPipelines().ready);
+        return { generation: -1, pending: 1, ready };
+      }
       throw new Forge3DError("INVALID_INPUT", "Cannot prepare pipelines during capture", { reason: "capture_in_flight" });
     }
     try {
@@ -3240,11 +3247,13 @@ export class Forge3DRuntime {
   }
 
   /** Opt in before preparing the first display. Targets are allocated on demand. */
-  enableObjectPicking(): void {
+  enableObjectPicking(warmup?: Promise<void>): void {
     this.#assertNotDisposed();
     if (!this.#inner.enableObjectPicking) throw new Forge3DError("UNSUPPORTED_FEATURE", "Object picking unavailable");
+    // A failed speculative warm-up falls back to the runtime's own jobs.
+    const barrier = warmup?.catch(() => {});
     this.#runOrQueue(() => {
-      this.#inner.enableObjectPicking!();
+      this.#inner.enableObjectPicking!(barrier);
       this.#picking = true;
     });
   }
@@ -3252,11 +3261,12 @@ export class Forge3DRuntime {
   get submittedFrame(): object | undefined { return this.#submittedFrame; }
 
   async pickPixel(frame: object, x: number, y: number): Promise<{ kind: "terrain" | "object"; id: number; depth: number } | null> {
+    const revision = this.#mutationRevision;
     const check = () => {
       this.#assertNotDisposed();
       this.#operations.assertDisplay();
       if (this.#deviceLossError) throw this.#deviceLossError;
-      if (!frame || frame !== this.#submittedFrame) {
+      if (!frame || frame !== this.#submittedFrame || revision !== this.#mutationRevision) {
         throw new Forge3DError("INVALID_INPUT", "Stale pick frame", { reason: "stale_frame" });
       }
     };
@@ -3266,11 +3276,11 @@ export class Forge3DRuntime {
     }
     const samples = await this.#exclusiveReadback(async () => {
       check();
-      const result = await this.#inner.pickPixel!(x, y);
-      // Validate before capture completion flushes queued setters.
-      check();
-      return result;
+      return this.#inner.pickPixel!(x, y);
     });
+    // Include mutations queued during capture cleanup, even after the native
+    // promise settles. No further yield before resolving the decoded hit.
+    check();
     const depths = new Float32Array(samples.buffer, samples.byteOffset + 16, 4);
     const owners = new Map<number, { id: number; depth: number; coverage: number }>();
     for (let i = 0; i < 4; i++) {
@@ -4111,6 +4121,8 @@ export class Forge3DRuntime {
   #captureInFlight():boolean{return this.#operations.capturing;}
   #assertNotDisposed():void{this.#operations.assertLive();}
   #runOrQueue(operation: () => void): void {
+    // The caller may already be using the new owner list while a setter is queued.
+    this.#mutationRevision++;
     this.#operations.mutate(() => {
       this.#submittedFrame = undefined;
       operation();

@@ -179,6 +179,12 @@ impl Preparation {
 }
 
 impl Cache {
+    // Seed both pick lanes before their first job. Display lanes stay independent.
+    #[cfg(target_arch = "wasm32")]
+    pub(in crate::runtime) fn wait_for_warmup(&self, done: Promise) {
+        self.lanes.borrow_mut().fill(Some(done));
+    }
+
     fn start(&self, r: &Forge3DRuntime, k: Key, index: usize) -> Slot {
         let result = Rc::new(OnceCell::new());
         let make = factory(r, k);

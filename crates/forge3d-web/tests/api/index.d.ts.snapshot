@@ -2973,9 +2973,10 @@ export declare class Forge3DRuntime {
   getScatterMemoryReport(): ScatterMemoryReport;
   getProbeMemoryReport(): TerrainProbeMemoryReport;
   /** Opt in before preparing display pipelines. Each successful render produces a new token. */
-  enableObjectPicking(): void;
+  enableObjectPicking(warmup?: Promise<void>): void;
   readonly submittedFrame: object | undefined;
-  /** Pick preparation is independent of display readiness. */
+  /** Independent of display readiness. During capture, generation -1 and pending 1
+   * indicate that ready waits for capture completion and subsequent preparation. */
   preparePickPipelines(): ObjectPipelinePreparation;
   /** Physical top-left pixel. Null means background. Terrain is 1. Scatter defaults to
    * 0x100000 + flattened instance index. Depth is WebGPU device depth.
@@ -3067,8 +3068,9 @@ export declare class Forge3DRuntime {
    * last frame visible. After each false, call prepareObjectPipelines() again,
    * await its ready promise and repeat until render() returns true. The key
    * set can change during compilation.
-   * Accept a pick only if the latest render() after the last state or camera
-   * change returned true.
+   * With picking enabled, save submittedFrame after a successful render(),
+   * await preparePickPipelines().ready, then pass the token to pickPixel().
+   * Discard the pick if the frame changes or a mutation is requested.
    * @throws Forge3DError with details.reason "failed" if a required pipeline
    * failed to compile. Remove the affected batch or replace the runtime.
    */

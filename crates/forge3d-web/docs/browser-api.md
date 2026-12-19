@@ -209,8 +209,17 @@ or replace the runtime before retrying.
 Call `enableObjectPicking()` before rendering. Each successful submission
 starts independent pick preparation. Save `runtime.submittedFrame`, await
 `runtime.preparePickPipelines().ready` and pass that token and physical
-top-left pixel coordinates to `runtime.pickPixel(frame, x, y)`. A mutation
-invalidates the token when applied. A pending or failed pick rejects with
+top-left pixel coordinates to `runtime.pickPixel(frame, x, y)`. Requesting any
+mutation during a read rejects the pick with `stale_frame`, even when the
+setter is queued. Applying the setter clears the submitted token.
+
+During capture, `preparePickPipelines()` returns `generation: -1`, `pending: 1`.
+Its `ready` waits for capture completion and preparation on the resulting
+state. Recheck the token after awaiting it. An optional warm-up promise passed
+on the first `enableObjectPicking(warmup)` delays native pick jobs until it
+settles, without blocking display. Bound that promise if compilation may hang.
+
+A pending or failed pick rejects with
 `details.reason` of `pending` or `failed` and does not affect display readiness.
 Only a successful background read returns null.
 
