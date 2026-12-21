@@ -7,11 +7,11 @@ export async function compareNativeScatterShaders(page: Page) {
   const port=readFileSync(new URL('../../src/runtime/scatter/shader.rs',import.meta.url),'utf8');
   const vertex=port.split('const VERTEX: &str = r#"')[1]!.split('"#;')[0]!;
   const helpers=port.split('const HELPERS: &str = r#"')[1]!.split('"#;')[0]!;
-  const shade=helpers.slice(helpers.indexOf('fn scatter_shade(')).replace('discard;','return vec4<f32>(0.0);');
-  return page.evaluate(async({native,vertex,shade,runtime})=>{
+  return page.evaluate(async({native,vertex,helpers,runtime})=>{
     const gpu=(navigator as any).gpu,adapter=await gpu.requestAdapter();if(!adapter)throw new Error('Native scatter comparison requires WebGPU');
     const device=await adapter.requestDevice();
     const item=(text:string,marker:string)=>{const start=text.indexOf(marker),opening=text.indexOf('{',start);let depth=1,end=opening+1;while(depth){depth+=(text[end]==='{')?1:(text[end]==='}')?-1:0;end++;}return text.slice(start,end);};
+    const shade=item(helpers,'fn scatter_shade(').replace('discard;','return vec4<f32>(0.0);');
     const extra=`@group(2) @binding(0) var<storage,read> data:array<vec4<f32>>; @group(2) @binding(1) var<storage,read_write> results:array<vec4<f32>>;`;
     const common=`struct Camera {view_projection:mat4x4<f32>,camera_position:vec4<f32>}; @group(1) @binding(0) var<uniform> camera:Camera;
 struct Settings {wind_phase:vec4<f32>,wind_vector:vec4<f32>,wind_fade:vec4<f32>,blend:vec4<f32>,contact:vec4<f32>,height_mapping:vec4<f32>,height_scale:vec4<f32>,streaming:vec4<u32>,previous_phase:vec4<f32>}; @group(0) @binding(0) var<uniform> scatter_settings:Settings;
@@ -50,5 +50,5 @@ fn forge3d_safe_direction(v:vec3<f32>)->vec3<f32>{return normalize(v);}`;
     const blendInput:number[]=[];for(const height of[-2,-.75,-.00005,0,.00005,1,3])for(const n of[[0,1,0],[0,0,1],[.6,.8,0]])blendInput.push(height,0,0,0,...n,0);const input=new Float32Array(blendInput),count=input.length/8;
     const shadeProfiles=[profile(w.phase,w.vector,w.fade,[1,.75,2.5,0],[1,3,.35,.65]),profile(w.phase,w.vector,w.fade,[1,.00001,.00001,0],[1,.00001,.9,.4]),profile(w.phase,w.vector,w.fade)];let shadeMaxAbs=0;for(const p of shadeProfiles)shadeMaxAbs=Math.max(shadeMaxAbs,error(await run(nativeShade,input,p.native,count,4),await run(webShade,input,p.web,count,4)));
     device.destroy();return{windMaxAbs,shadeMaxAbs,windControl,windSamples:windCount*profiles.length,shadeSamples:count*shadeProfiles.length};
-  },{native:truth.source,vertex,shade,runtime});
+  },{native:truth.source,vertex,helpers,runtime});
 }
