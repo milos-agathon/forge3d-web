@@ -1,3 +1,4 @@
+import { readWhenReady } from "./object-pipelines.js";
 // Covered-pixel and negative-control checks supplement the W10 smoke scenes.
 export function acceptance({api,create,camera,terrain,base,hash,delta}) {
   return {
@@ -67,7 +68,7 @@ export function acceptance({api,create,camera,terrain,base,hash,delta}) {
             const golden=await (await fetch("/tests/golden/w09/probes.json")).json(),truth=golden.cases[2];
             r.setLightingProbes({grid:{origin:[0,0],spacing:[64,64],dims:[1,1],heightOffset:5,edgeBlend:[64,64]},positions:new Float32Array([0,0,0]),coefficients:new Float32Array(truth.coefficients),reflectionResolution:4,reflectionMips:truth.reflectionMips.map(m=>new Float32Array(m)),sceneBounds:{min:[-32,-32,-32],max:[32,32,32]},strength:1,reflectionStrength:1,debug:"none"});
           }
-          const display=await r.readRgba();const capture=await r.capture({samples:1,aovs:["id"]});
+          const display=await readWhenReady(r,()=>r.readRgba());const capture=await readWhenReady(r,()=>r.capture({samples:1,aovs:["id"]}));
           const hdr=capture.hdrFrame.data;
           output[kind]={display:await hash(display),hdr:await hash(new Uint8Array(hdr.buffer,hdr.byteOffset,hdr.byteLength)),covered:Array.from(capture.aovFrame.id()).filter(x=>x>0).length};
         }

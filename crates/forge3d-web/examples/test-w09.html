@@ -2,6 +2,7 @@
 <html lang="en"><meta charset="utf-8"><title>Forge3D W09 contracts</title>
 <canvas id="canvas" width="192" height="128"></canvas>
 <script type="module">
+import { present, readWhenReady } from "./object-pipelines.js";
 const api = new URLSearchParams(location.search).has("dist") ? await import("../dist/index.js") : await import("../src-ts/index.ts");
 const {Forge3DRuntime,Forge3DScene,Forge3DSession,Forge3DViewer,TerrainScatterSource,TerrainScatterBatch,TerrainLightingProbes,makeScatterTransform,seededScatterTransforms}=api;
 const canvas=document.querySelector("canvas");
@@ -12,7 +13,7 @@ const mesh={positions:new Float32Array([-3,0,0,3,0,0,-3,12,0,3,12,0]),normals:ne
 const transforms=Float32Array.from([...makeScatterTransform([-10,0,0]),...makeScatterTransform([10,0,0])]);
 const batch=(extra={})=>new TerrainScatterBatch({levels:[{mesh,maxDistance:70},{mesh}],transforms,color:[.8,.12,.05,1],...extra});
 const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
-const frame=async r=>{r.render();return r.readRgba();};
+const frame=async r=>{await present(r);return readWhenReady(r,()=>r.readRgba());};
 // Historical native SH L2 basis, with public y-up converted to native z-up.
 const nativeShBasis=([x,z,y])=>[.282095,.488603*y,.488603*z,.488603*x,1.092548*x*y,1.092548*y*z,.315392*(3*z*z-1),1.092548*x*z,.546274*(x*x-y*y)];
 const delta=(a,b)=>a.reduce((sum,x,i)=>sum+Math.abs(x-b[i]),0)/a.length;
@@ -26,7 +27,7 @@ window.__w09={
    r.setScatterBatches([batch({...extra,wind:{enabled:true,amplitude:3,rigidity:.2}})]);
    r.setTimeSeconds(0);const a=await frame(r);r.setTimeSeconds(.37);const b=await frame(r);
    const clustered=r.getScatterStats();r.setScatterBatches([batch(extra)]);const staticFrame=await frame(r);
-   const cap=await r.capture({samples:1,aovs:["id"]});
+   const cap=await readWhenReady(r,()=>r.capture({samples:1,aovs:["id"]}));
    return{a:await hash(a),b:await hash(b),static:await hash(staticFrame),ids:Array.from(new Set(cap.aovFrame.id())).filter(x=>x>=0x100000),clustered};
   }finally{r.dispose();}
  },
@@ -35,7 +36,7 @@ window.__w09={
   const p=await probes();
   try{
    r.setTerrain(terrain);r.setCamera({...camera,position:[0,50,0],target:[0,0,0],up:[0,0,-1]});p.setDebug("weight");r.setLightingProbes(p);
-   const cap=await r.capture({samples:1,aovs:["id"]});const hdr=cap.hdrFrame.data,ids=cap.aovFrame.id();
+   const cap=await readWhenReady(r,()=>r.capture({samples:1,aovs:["id"]}));const hdr=cap.hdrFrame.data,ids=cap.aovFrame.id();
    const value=(col,row)=>{const i=row*192+col;if(!ids[i])throw new Error("weight probe pixel not covered");return hdr[i*4];};
    const center=value(96,64),edge=value(35,64),outside=value(22,64);
    const stress=await TerrainLightingProbes.bake(source,{grid:{origin:[-28,-28],spacing:[8,8],dims:[8,8],heightOffset:5},rayCount:32,reflectionResolution:2,reflectionSamples:8});
@@ -63,7 +64,7 @@ window.__w09={
    const bridge=await import("../pkg/forge3d_web.js"),wasm=await bridge.default();
    const samples=[],start=performance.now();let covered=0;
    while(performance.now()-start<durationSeconds*1000){r.setTimeSeconds((performance.now()-start)/1000);const a=performance.now();await frame(r);samples.push(performance.now()-a);}
-   const cap=await r.capture({samples:1,aovs:["id"]});covered=Array.from(cap.aovFrame.id()).filter(id=>id>=0x100000).length;
+   const cap=await readWhenReady(r,()=>r.capture({samples:1,aovs:["id"]}));covered=Array.from(cap.aovFrame.id()).filter(id=>id>=0x100000).length;
    samples.sort((a,b)=>a-b);const snapshot=p.snapshot(),info=(await navigator.gpu.requestAdapter()).info;
    const ownedArrayBytes=source.heights.byteLength+source.slopes.byteLength+snapshot.positions.byteLength+snapshot.coefficients.byteLength+snapshot.reflectionMips.reduce((n,m)=>n+m.byteLength,0)+transforms.byteLength+mesh.positions.byteLength+mesh.normals.byteLength+mesh.indices.byteLength;
    return{durationSeconds:(performance.now()-start)/1000,frames:samples.length,p95Ms:samples[Math.ceil(samples.length*.95)-1],gpuBytes:r.getMemoryReport().currentBytes,wasmBytes:wasm.memory.buffer.byteLength,ownedArrayBytes,covered,jsHeapBytes:performance.memory?.usedJSHeapSize??null,adapter:{vendor:info.vendor,architecture:info.architecture,device:info.device,description:info.description}};
@@ -90,7 +91,7 @@ window.__w09={
    for(const n of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]])for(const roughness of [.25,.5,1]){
     const rotation=n[1]===-1?[1,0,0,0]:norm([...cross([0,1,0],n),1+n[1]]),up=Math.abs(n[1])===1?[0,0,-1]:[0,1,0],right=norm(cross(n.map(v=>-v),up)),screenUp=cross(right,n.map(v=>-v)),eye=n.map(v=>v*20);
     if(node!==undefined)scene.removeNode(node);node=scene.addGroundPlane({name:"probe-face",size:[8,8],color:[1,1,1,1],materialSlot:"probe",transform:{rotation}});scene.setMaterial("probe",{id:"probe",roughness});scene.setLightingProbes(snapshot);r.setScene(scene.snapshot());r.setCamera({...camera,position:eye,target:[0,0,0],up,projection:"orthographic",orthographicHeight:8});
-    const cap=await r.capture({samples:1,aovs:["id"]}),ids=cap.aovFrame.id(),hdr=cap.hdrFrame.data;
+    const cap=await readWhenReady(r,()=>r.capture({samples:1,aovs:["id"]})),ids=cap.aovFrame.id(),hdr=cap.hdrFrame.data;
     for(let row=48;row<80;row++)for(let col=80;col<112;col++){
      const i=row*192+col;if(!ids[i])throw new Error("uncovered reflection face comparison");const sx=(col+.5-96)*8/128,sy=(64-row-.5)*8/128,pos=right.map((v,a)=>v*sx+screenUp[a]*sy),view=n,dot=view.reduce((s,v,a)=>s+v*n[a],0),dir=n.map((v,a)=>2*dot*v-view[a]);
      const travel=Math.max(Math.min(...dir.map((v,a)=>v>1e-4?(32-pos[a])/v:v< -1e-4?(-32-pos[a])/v:1e9)),0),corrected=norm(pos.map((v,a)=>v+dir[a]*travel)),wanted=sampleCube([corrected[0],corrected[2],corrected[1]],roughness);
@@ -104,7 +105,7 @@ window.__w09={
   const baselineUrl="/pkg/w08-base/index.js";
   const bridge=new URLSearchParams(location.search).has("old")?await import(/* @vite-ignore */ baselineUrl):api;
   const r=await bridge.Forge3DRuntime.create(canvas,{width:192,height:128,devicePixelRatio:1});
-  try{r.setTerrain(terrain);r.setCamera({...camera,position:[0,50,0],target:[0,0,0],up:[0,0,-1]});const rgba=await frame(r),capture=await r.capture({samples:1,aovs:["id"]});return{rgba:await hash(rgba),hdr:await hash(capture.hdrFrame.data),covered:Array.from(capture.aovFrame.id()).filter(id=>id>0).length};}finally{r.dispose();}
+  try{r.setTerrain(terrain);r.setCamera({...camera,position:[0,50,0],target:[0,0,0],up:[0,0,-1]});const rgba=await frame(r),capture=await readWhenReady(r,()=>r.capture({samples:1,aovs:["id"]}));return{rgba:await hash(rgba),hdr:await hash(capture.hdrFrame.data),covered:Array.from(capture.aovFrame.id()).filter(id=>id>0).length};}finally{r.dispose();}
  },
  async budgets() {
   const measure=await Forge3DRuntime.create(canvas,{width:192,height:128,devicePixelRatio:1});
@@ -133,7 +134,7 @@ window.__w09={
   const localSource=new TerrainScatterSource(localTerrain.heights,33,33,{terrainWidth:64,origin:[-32,-32],domainMin:0});
   const p=await TerrainLightingProbes.bake(localSource,{grid:{origin:[0,0],spacing:[64,64],dims:[1,1],heightOffset:5},rayCount:64,reflectionResolution:4,reflectionSamples:8});p.setDebug("irradiance");
   const r=await Forge3DRuntime.create(canvas,{width:192,height:128,devicePixelRatio:1});
-  try{r.setTerrain({...localTerrain,material:api.getTerrainMaterialDefaults()});r.setCamera({...camera,position:[0,50,0],target:[0,0,0],up:[0,0,-1]});r.setLightingProbes(p);const capture=await r.capture({samples:1,aovs:["normal","id"]});
+  try{r.setTerrain({...localTerrain,material:api.getTerrainMaterialDefaults()});r.setCamera({...camera,position:[0,50,0],target:[0,0,0],up:[0,0,-1]});r.setLightingProbes(p);const capture=await readWhenReady(r,()=>r.capture({samples:1,aovs:["normal","id"]}));
    const ids=capture.aovFrame.id(),normals=capture.aovFrame.normal(),hdr=capture.hdrFrame.data;
    const actual=[],expected=[],normalDirections=new Set();
    for(let i=0;i<ids.length;i++){if(!ids[i])continue;normalDirections.add(Array.from(normals.subarray(i*3,i*3+3)).map(v=>v.toFixed(3)).join(","));const basis=nativeShBasis(Array.from(normals.subarray(i*3,i*3+3)));for(let c=0;c<3;c++){actual.push(hdr[i*4+c]);expected.push(Math.max(0,basis.reduce((sum,b,k)=>sum+b*truth.coefficients[k*3+c],0)));}}
@@ -146,9 +147,9 @@ window.__w09={
   const c=document.createElement("canvas");c.width=192;c.height=128;document.body.append(c);
   const scene=Forge3DScene.create();scene.addNode({kind:"terrain",name:"terrain",terrain});scene.setScatterBatches([batch({wind:{enabled:true,amplitude:2}})]);scene.setTimeSeconds(.37);scene.setLightingProbes(await probes());
   let renderer;
-  const workerTimeHash=async()=>{scene.setTimeSeconds(0);await renderer.setScene(scene);await renderer.render();return hash(await renderer.readRgba());};
-  const workerStaticHash=async()=>{scene.setScatterBatches([]);await renderer.setScene(scene);await renderer.render();return hash(await renderer.readRgba());};
-  try {renderer=await api.Forge3DWorkerRenderer.create(c,{worker,controls:false,resize:false,session:{runtime:{width:192,height:128,devicePixelRatio:1}}});await renderer.setScene(scene);await renderer.setCamera(camera);await renderer.render();const rgba=await renderer.readRgba();return{hash:await hash(rgba),nonempty:rgba.some(x=>x>0),timeHash:await workerTimeHash(),staticHash:await workerStaticHash()};}
+  const workerTimeHash=async()=>{scene.setTimeSeconds(0);await renderer.setScene(scene);await present(renderer);return hash(await readWhenReady(renderer,()=>renderer.readRgba()));};
+  const workerStaticHash=async()=>{scene.setScatterBatches([]);await renderer.setScene(scene);await present(renderer);return hash(await readWhenReady(renderer,()=>renderer.readRgba()));};
+  try {renderer=await api.Forge3DWorkerRenderer.create(c,{worker,controls:false,resize:false,session:{runtime:{width:192,height:128,devicePixelRatio:1}}});await renderer.setScene(scene);await renderer.setCamera(camera);await present(renderer);const rgba=await readWhenReady(renderer,()=>renderer.readRgba());return{hash:await hash(rgba),nonempty:rgba.some(x=>x>0),timeHash:await workerTimeHash(),staticHash:await workerStaticHash()};}
   finally{await renderer?.dispose();worker.terminate();scene.dispose();c.remove();}
  },
  async blending() {
@@ -157,7 +158,7 @@ window.__w09={
    r.setTerrain(terrain);r.setCamera(camera);r.setScatterBatches([batch()]);
    const plain=await frame(r);
    r.setScatterBatches([batch({terrainBlend:{enabled:true,buryDepth:1,fadeDistance:10}})]);
-   const blended=await frame(r), capture=await r.capture({samples:8,aovs:["id","normal"]});
+   const blended=await frame(r), capture=await readWhenReady(r,()=>r.capture({samples:8,aovs:["id","normal"]}));
    r.setScatterBatches([batch({terrainContact:{enabled:true,distance:10,strength:.9,verticalWeight:0}})]);
    const contact=await frame(r);
    r.setScatterBatches([batch({wind:{enabled:true,amplitude:3,rigidity:1}})]);r.setTimeSeconds(.37);const rigid=await frame(r);
@@ -198,7 +199,7 @@ window.__w09={
    r.setTimeSeconds(.37);const wind1=await frame(r),windHash=await hash(wind1);
    const repeat=await frame(r);
    const stats=r.getScatterStats(), memory=r.getScatterMemoryReport();
-   const capture=await r.capture({samples:1,aovs:["id","depth","normal","albedo"]});
+   const capture=await readWhenReady(r,()=>r.capture({samples:1,aovs:["id","depth","normal","albedo"]}));
    const ids=capture.aovFrame.id();
    const p=await probes(); const p2=await probes();
    const ps=p.snapshot(); r.setLightingProbes(p);const lit=await frame(r);
@@ -211,7 +212,7 @@ window.__w09={
    r.setScatterBatches([batch({maxDrawDistance:20})]);await frame(r);const culled=r.getScatterStats();
    r.setScatterBatches([]);r.setCamera(camera);const cleared=await frame(r);
    r.setScatterBatches([batch({transforms:seededScatterTransforms(source,{seed:42,count:32,scale:[.8,1.4]}),wind:{enabled:true,amplitude:3,rigidity:.2}})]);r.setTimeSeconds(.37);
-   const seeded=await frame(r),seededCapture=await r.capture({samples:1,aovs:["id"]});
+   const seeded=await frame(r),seededCapture=await readWhenReady(r,()=>r.capture({samples:1,aovs:["id"]}));
    const adapterInfo=(await navigator.gpu.requestAdapter()).info;
    const hashOracle={seed:42,timeSeconds:.37,display:await hash(seeded),hdr:await hash(seededCapture.hdrFrame.data),ids:await hash(seededCapture.aovFrame.id()),adapter:{vendor:adapterInfo.vendor,architecture:adapterInfo.architecture,device:adapterInfo.device,description:adapterInfo.description},userAgent:navigator.userAgent};
    return {hashOracle,baselineHash:await hash(baseline),clearedHash:await hash(cleared),fixedHash,disabledHash:await hash(disabled),scatterDelta:delta(fixed,baseline),windDelta:delta(wind0,wind1),windHash,repeatHash:await hash(repeat),stats,memory,probeMemory,probeDelta:delta(lit,noProbe),debugDelta:delta(debug,noProbe),zeroHash:await hash(zero),noProbeHash:await hash(noProbe),bakeExact:await hash(ps.coefficients)===await hash(p2.snapshot().coefficients),reflectionExact:await hash(ps.reflectionMips[1])===await hash(p2.snapshot().reflectionMips[1]),scatterIds:Array.from(new Set(ids)).filter(x=>x>=0x100000),hlod,culled,ledger:r.getMemoryReport()};
@@ -220,17 +221,17 @@ window.__w09={
  async scene() {
   const scene=Forge3DScene.create();scene.addNode({kind:"terrain",name:"w09-terrain",terrain});scene.setScatterBatches([batch({wind:{enabled:true,amplitude:2}})]);scene.setTimeSeconds(.37);scene.setLightingProbes(await probes());
   const session=await Forge3DSession.create(canvas,{runtime:{width:192,height:128,devicePixelRatio:1}});
-  try {session.setScene(scene);session.setCamera(camera);session.render();const a=await session.readRgba();const c=await session.capture({samples:1,aovs:["id"]});return{hash:await hash(a),nonempty:a.some(x=>x>0),ids:Array.from(new Set(c.aovFrame.id())).filter(x=>x>=0x100000),timeHash:await (async()=>{scene.setTimeSeconds(0);session.setScene(scene);session.render();return hash(await session.readRgba());})()};}finally{session.dispose();scene.dispose();}
+  try {session.setScene(scene);session.setCamera(camera);await present(session);const a=await readWhenReady(session,()=>session.readRgba());const c=await readWhenReady(session,()=>session.capture({samples:1,aovs:["id"]}));return{hash:await hash(a),nonempty:a.some(x=>x>0),ids:Array.from(new Set(c.aovFrame.id())).filter(x=>x>=0x100000),timeHash:await (async()=>{scene.setTimeSeconds(0);session.setScene(scene);await present(session);return hash(await readWhenReady(session,()=>session.readRgba()));})()};}finally{session.dispose();scene.dispose();}
  },
  async recovery() {
   const viewer=await Forge3DViewer.create(canvas,{controls:false,resize:false,runtime:{width:192,height:128,devicePixelRatio:1,diagnostics:true}});
   try {
    viewer.setTerrain(terrain);viewer.setCamera(camera);viewer.setScatterBatches([batch({wind:{enabled:true,amplitude:2}})]);viewer.setTimeSeconds(.37);viewer.setLightingProbes(await probes());
-   viewer.render();const a=await viewer.screenshot();
+   viewer.render();const a=await readWhenReady(viewer,()=>viewer.screenshot());
    const {simulateViewerDeviceLossForTests}=await import("../src-ts/viewer.ts");simulateViewerDeviceLossForTests(viewer);
    const deadline=performance.now()+10000;
    while(viewer.getDiagnostics().recoveryAttempts<1 || viewer.status==="recovering"){if(performance.now()>deadline)throw new Error("recovery timed out");await new Promise(resolve=>setTimeout(resolve,10));}
-   viewer.render();const b=await viewer.screenshot();
+   viewer.render();const b=await readWhenReady(viewer,()=>viewer.screenshot());
    return{same:await hash(await a.arrayBuffer())===await hash(await b.arrayBuffer()),stats:viewer.getScatterStats(),probeMemory:viewer.getProbeMemoryReport(),diagnostics:viewer.getDiagnostics()};
   }finally{viewer.dispose();}
  }

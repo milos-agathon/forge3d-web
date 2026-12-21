@@ -1,3 +1,4 @@
+import { readWhenReady } from "./object-pipelines.js";
 const dist = new URLSearchParams(location.search).has("dist"),
   api = await (dist
     ? import("../dist/index.js")
@@ -443,7 +444,7 @@ async function meshRendering() {
       far: 100,
       fovYDegrees: 45,
     });
-    const frame = await r.capture({ samples: 1, aovs: ["id"] });
+    const frame = await readWhenReady(r, () => r.capture({ samples: 1, aovs: ["id"] }));
     const ids = frame.aovFrame.id();
     let covered = 0;
     for (const id of ids) if (id >= api.AOV_ID_SCENE_NODE_BASE) covered++;

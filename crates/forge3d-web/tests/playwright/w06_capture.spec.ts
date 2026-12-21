@@ -82,6 +82,7 @@ test.describe("W06 readback, AOV/HDR/EXR, offline quality, frames and video", ()
     const r = await page.evaluate(async dist => {
       const api = await (dist ? import('/dist/index.js') : import('/src-ts/index.ts'));
       const runtime = await api.Forge3DRuntime.create(document.createElement('canvas'), { width: 96, height: 96 }), vectors = new api.VectorLayers();
+      const { readWhenReady } = await import('/examples/object-pipelines.js');
       // Two compile lanes interleave, so compare the set rather than its order.
       const counts = () => [...(window as any).__geometryCapturePipelines].sort();
       try {
@@ -89,10 +90,10 @@ test.describe("W06 readback, AOV/HDR/EXR, offline quality, frames and video", ()
         vectors.add({ name: 'point', features: [{ id: 7, kind: 'point', position: [-1, .5, 0], style: { pointSize: 24, color: [1, 0, 0, .5] } }] });
         runtime.setVectorLayers(vectors);
         runtime.setScatterBatches([{ name: 'box', levels: [{ mesh: api.generatePrimitive('box') }], transforms: new Float32Array([1,0,0,1,0,1,0,.5,0,0,1,0,0,0,0,1]), color: [0,1,0,1] }]);
-        await runtime.readRgba(); const display = counts();
-        const plain = await runtime.capture({ samples: 1, aovs: ['depth', 'id'] }), depth = counts();
-        const surface = await runtime.capture({ samples: 1, aovs: ['depth', 'id', 'normal', 'albedo'] }), requested = counts();
-        const repeated = await runtime.capture({ samples: 1, aovs: ['depth', 'id', 'normal', 'albedo'] });
+        await readWhenReady(runtime, () => runtime.readRgba()); const display = counts();
+        const plain = await readWhenReady(runtime, () => runtime.capture({ samples: 1, aovs: ['depth', 'id'] })), depth = counts();
+        const surface = await readWhenReady(runtime, () => runtime.capture({ samples: 1, aovs: ['depth', 'id', 'normal', 'albedo'] })), requested = counts();
+        const repeated = await readWhenReady(runtime, () => runtime.capture({ samples: 1, aovs: ['depth', 'id', 'normal', 'albedo'] }));
         return { display, depth, requested, repeated: counts(), ids: [...new Set(plain.aovFrame.id())],
           sameDepth: plain.aovFrame.depth().every((v, i) => v === surface.aovFrame.depth()[i]),
           sameSurface: (['normal', 'albedo', 'depth', 'id'] as const).every(name => {
