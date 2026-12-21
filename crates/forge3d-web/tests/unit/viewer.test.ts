@@ -627,6 +627,24 @@ describe("Forge3DViewer", () => {
     viewer.dispose();
   });
 
+  it("preserves the pending redraw if a screenshot occupies its frame", async () => {
+    const { runtime, gate } = coldRuntime();
+    const viewer = await createViewer(runtime);
+    rafCallbacks.shift()!(0);
+    gate.resolve();
+    await gate.promise;
+    const screenshot = viewer.screenshot();
+    rafCallbacks.shift()!(1);
+    expect(runtime.prepareObjectPipelines).toHaveBeenCalledOnce();
+    await screenshot;
+    runtime.renderSubmitted = true;
+    expect(rafCallbacks).toHaveLength(1);
+    rafCallbacks.shift()!(2);
+    expect(viewer.getDiagnostics().submittedFrames).toBe(1);
+    expect(rafCallbacks).toHaveLength(0);
+    viewer.dispose();
+  });
+
   it("reports a rejected pipeline once without scheduling another frame", async () => {
     const { runtime, gate } = coldRuntime();
     const onError = vi.fn();

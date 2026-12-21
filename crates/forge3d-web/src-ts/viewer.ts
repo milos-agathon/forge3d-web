@@ -128,6 +128,7 @@ export class Forge3DViewer {
   #controls: ViewerControls | undefined;
   #scheduler: RenderScheduler | undefined;
   #waitingForRequest: number | undefined;
+  #pipelineRedraw: number | undefined;
   #resizeController: ResizeController | undefined;
   readonly #retained=new CommittedRenderState();
   readonly #frameListeners = new Set<
@@ -967,16 +968,29 @@ export class Forge3DViewer {
     // scene uses the same keys. Animation ticks alone don't advance it.
     const scheduler = this.#scheduler!;
     const request = scheduler.renderRequests;
-    if (this.#waitingForRequest === request || this.#screenshotPromise) return;
+    if (this.#waitingForRequest === request) return;
+    const active = () => this.#runtime === runtime && this.#status === "ready" &&
+      this.#waitingForRequest === request && scheduler.renderRequests === request;
+    const redraw = () => {
+      if (!active()) return;
+      scheduler.requestRender();
+      this.#pipelineRedraw = scheduler.renderRequests;
+    };
+    if (this.#screenshotPromise) {
+      // Capture can occupy the scheduled retry. Never prepare while it owns
+      // the runtime. Screenshot errors still go to the screenshot caller.
+      if (this.#pipelineRedraw === request) {
+        this.#waitingForRequest = request;
+        void this.#screenshotPromise.then(redraw, redraw);
+      }
+      return;
+    }
+    this.#pipelineRedraw = undefined;
     const job = runtime.prepareObjectPipelines?.();
     if (!job || (!job.pending && !job.failed)) return;
     this.#waitingForRequest = request;
-    const active = () => this.#runtime === runtime && this.#status === "ready" &&
-      this.#waitingForRequest === request && scheduler.renderRequests === request;
     void job.ready.then(
-      () => {
-        if (active()) scheduler.requestRender();
-      },
+      redraw,
       error => {
         if (active()) this.#handleRuntimeError(Forge3DError.from(error));
       },
@@ -1012,7 +1026,7 @@ export class Forge3DViewer {
         }
         this.#refreshLabelsSafely(current);
         const submitted = current.render();
-        if (submitted) this.#waitingForRequest = undefined;
+        if (submitted) this.#waitingForRequest = this.#pipelineRedraw = undefined;
         else this.#waitForObjectPipelines(current);
         return submitted;
       },
