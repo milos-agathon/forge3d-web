@@ -63,6 +63,7 @@ interface ViewerRuntime {
   setTerrainFromSource(terrain: TerrainHeightmapSourceInput): Promise<void>;
   setCamera(camera: CameraInput): void;
   resize(size: ResizeInput): void;
+  prepareObjectPipelines?(): ReturnType<Forge3DRuntime["prepareObjectPipelines"]>;
   render(): boolean;
   screenshot(): Promise<Blob>;
   getTerrainGeometryReport?(): TerrainGeometryReport;
@@ -126,6 +127,7 @@ export class Forge3DViewer {
   #runtime: ViewerRuntime | undefined;
   #controls: ViewerControls | undefined;
   #scheduler: RenderScheduler | undefined;
+  #waitingForRequest: number | undefined;
   #resizeController: ResizeController | undefined;
   readonly #retained=new CommittedRenderState();
   readonly #frameListeners = new Set<
@@ -960,6 +962,27 @@ export class Forge3DViewer {
     runtime.simulateDeviceLossForTesting();
   }
 
+  #waitForObjectPipelines(runtime: ViewerRuntime): void {
+    // Every scene invalidation advances renderRequests, even if the new
+    // scene uses the same keys. Animation ticks alone don't advance it.
+    const scheduler = this.#scheduler!;
+    const request = scheduler.renderRequests;
+    if (this.#waitingForRequest === request || this.#screenshotPromise) return;
+    const job = runtime.prepareObjectPipelines?.();
+    if (!job || (!job.pending && !job.failed)) return;
+    this.#waitingForRequest = request;
+    const active = () => this.#runtime === runtime && this.#status === "ready" &&
+      this.#waitingForRequest === request && scheduler.renderRequests === request;
+    void job.ready.then(
+      () => {
+        if (active()) scheduler.requestRender();
+      },
+      error => {
+        if (active()) this.#handleRuntimeError(Forge3DError.from(error));
+      },
+    );
+  }
+
   async #initialize(): Promise<void> {
     let runtime = await this.#createRuntime();
     if (this.#recoveryPromise !== undefined) {
@@ -988,7 +1011,10 @@ export class Forge3DViewer {
           return false;
         }
         this.#refreshLabelsSafely(current);
-        return current.render();
+        const submitted = current.render();
+        if (submitted) this.#waitingForRequest = undefined;
+        else this.#waitForObjectPipelines(current);
+        return submitted;
       },
       canRender: () =>
         this.#status === "ready" &&

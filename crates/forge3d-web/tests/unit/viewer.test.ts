@@ -600,6 +600,93 @@ describe("Forge3DViewer", () => {
     expect(runtime.terrainCalls).toBe(0);
   });
 
+  function coldRuntime() {
+    const gate = Promise.withResolvers<void>();
+    const runtime = Object.assign(new FakeRuntime(), {
+      renderSubmitted: false,
+      prepareObjectPipelines: vi.fn(() => ({ generation: 1, pending: 1, ready: gate.promise })),
+    });
+    return { runtime, gate };
+  }
+
+  it("redraws a declined idle frame once when object pipelines settle", async () => {
+    const { runtime, gate } = coldRuntime();
+    const viewer = await createViewer(runtime);
+    rafCallbacks.shift()!(0);
+    expect(rafCallbacks).toHaveLength(0);
+    viewer.render();
+    rafCallbacks.shift()!(1);
+    const requests = viewer.getDiagnostics().renderRequests;
+    runtime.renderSubmitted = true;
+    gate.resolve();
+    await gate.promise;
+    expect(viewer.getDiagnostics().renderRequests).toBe(requests + 1);
+    rafCallbacks.shift()!(2);
+    expect(viewer.getDiagnostics()).toMatchObject({ submittedFrames: 1, skippedFrames: 2 });
+    expect(rafCallbacks).toHaveLength(0);
+    viewer.dispose();
+  });
+
+  it("reports a rejected pipeline once without scheduling another frame", async () => {
+    const { runtime, gate } = coldRuntime();
+    const onError = vi.fn();
+    const viewer = await createViewer(runtime, { onError });
+    rafCallbacks.shift()!(0);
+    const error = new Forge3DError("SHADER_COMPILATION_FAILED", "compiler");
+    gate.reject(error);
+    await gate.promise.catch(() => {});
+    expect(onError).toHaveBeenCalledExactlyOnceWith(error);
+    expect(viewer.status).toBe("failed");
+    expect(rafCallbacks).toHaveLength(0);
+    viewer.dispose();
+  });
+
+  it.each(["ready", "failed"])("ignores an old scene's %s job even with identical keys", async outcome => {
+    const { runtime, gate } = coldRuntime();
+    const viewer = await createViewer(runtime);
+    rafCallbacks.shift()!(0);
+    const next = Promise.withResolvers<void>();
+    runtime.prepareObjectPipelines.mockReturnValue({ generation: 1, pending: 1, ready: next.promise });
+    viewer.setTerrain({ width: 2, height: 2, heights: new Float32Array(4) });
+    rafCallbacks.shift()!(1);
+    if (outcome === "failed") gate.reject(Error("retired"));
+    else gate.resolve();
+    await gate.promise.catch(() => {});
+    expect(viewer.status).toBe("ready");
+    expect(rafCallbacks).toHaveLength(0);
+    runtime.renderSubmitted = true;
+    next.resolve();
+    await next.promise;
+    expect(rafCallbacks).toHaveLength(1);
+    viewer.dispose();
+  });
+
+  it("ignores late preparation after device replacement", async () => {
+    const { runtime, gate } = coldRuntime();
+    const replacement = new FakeRuntime();
+    setViewerRuntimeFactoryForTests({ create: async () => runtime.disposed ? replacement : runtime });
+    const viewer = await Forge3DViewer.create({} as HTMLCanvasElement, { controls: false, resize: false });
+    rafCallbacks.shift()!(0);
+    runtime.lose();
+    await vi.waitFor(() => expect(viewer.status).toBe("ready"));
+    rafCallbacks.shift()!(1);
+    expect(replacement.renderCalls).toBe(1);
+    gate.resolve();
+    await gate.promise;
+    expect(rafCallbacks).toHaveLength(0);
+    viewer.dispose();
+  });
+
+  it("does not retry a surface skip with no pipelines pending", async () => {
+    const { runtime } = coldRuntime();
+    runtime.prepareObjectPipelines.mockReturnValue({ generation: 1, pending: 0, ready: Promise.resolve() });
+    const viewer = await createViewer(runtime);
+    rafCallbacks.shift()!(0);
+    await Promise.resolve();
+    expect(rafCallbacks).toHaveLength(0);
+    viewer.dispose();
+  });
+
   it("counts native skipped frames without manufacturing submissions", async () => {
     const runtime = new FakeRuntime();
     runtime.renderSubmitted = false;
