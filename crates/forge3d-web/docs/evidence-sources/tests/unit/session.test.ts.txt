@@ -314,7 +314,7 @@ describe("Forge3DSession", () => {
     installFactory();
     const options: Forge3DSessionOptions = {
       renderer: {
-        memoryBudgetBytes: 7500 + 256 * 64 + 16,
+        memoryBudgetBytes: 7500 + 256 * 208 + 16,
         overflowPolicy: "reject",
       },
     };
@@ -330,7 +330,7 @@ describe("Forge3DSession", () => {
       color: [1, 1, 1, 1],
     });
     session.setScene(small);
-    expect(session.getMemoryReport().currentBytes).toBe(168 + 64 * 112 + 32 + 256 * 64 + 16);
+    expect(session.getMemoryReport().currentBytes).toBe(168 + 64 * 112 + 32 + 256 * 208 + 16);
 
     const oversized = Forge3DScene.create();
     oversized.addTerrain(terrain(), { name: "terrain" });
@@ -341,7 +341,7 @@ describe("Forge3DSession", () => {
       expect((error as Forge3DError).code).toBe("RESOURCE_LIMIT_EXCEEDED");
     }
 
-    expect(session.getMemoryReport().currentBytes).toBe(168 + 64 * 112 + 32 + 256 * 64 + 16);
+    expect(session.getMemoryReport().currentBytes).toBe(168 + 64 * 112 + 32 + 256 * 208 + 16);
     expect(session.getScene()!.snapshot().nodes).toHaveLength(1);
     expect(latest().scenes).toHaveLength(1);
     expect(session.render()).toBe(true);
@@ -349,11 +349,12 @@ describe("Forge3DSession", () => {
   });
 
   it("downscales scene admission deterministically", async () => {
+    const requestedBytes = 7512 + 256 * 208 + 16;
     installFactory();
     const session = await Forge3DSession.create({} as OffscreenCanvas, {
       renderer: {
         quality: "ultra",
-        memoryBudgetBytes: 18000,
+        memoryBudgetBytes: Math.ceil(requestedBytes * .75),
         overflowPolicy: "downscale",
       },
     });
@@ -362,7 +363,6 @@ describe("Forge3DSession", () => {
     session.setScene(scene);
 
     const report = session.getMemoryReport();
-    const requestedBytes = 7512 + 256 * 64 + 16;
     const admittedBytes = Math.ceil((requestedBytes * 75) / 100);
     expect(report.currentBytes).toBe(admittedBytes);
     expect(report.downgrades).toEqual([
@@ -799,7 +799,7 @@ describe("Forge3DSession", () => {
         expect.objectContaining({ code: "RUNTIME_DISPOSED" }) as never,
       );
     }
-    expect(peakBytes).toBe(144 + 64 * 112 + 32 + 256 * 64 + 16);
+    expect(peakBytes).toBe(144 + 64 * 112 + 32 + 256 * 208 + 16);
     expect(FakeRuntime.activeCount).toBe(0);
     expect(FakeRuntime.listenerCount).toBe(0);
     expect(FakeRuntime.instances.every((runtime) => runtime.disposed)).toBe(
@@ -841,7 +841,7 @@ describe("Forge3DSession", () => {
         ? restored.snapshot().nodes[0]!.node.name
         : "",
     ).toBe("terrain-a");
-    expect(session.getMemoryReport().currentBytes).toBe(312 + 64 * 112 + 32 + 256 * 64 + 16);
+    expect(session.getMemoryReport().currentBytes).toBe(312 + 64 * 112 + 32 + 256 * 208 + 16);
     session.dispose();
   });
 

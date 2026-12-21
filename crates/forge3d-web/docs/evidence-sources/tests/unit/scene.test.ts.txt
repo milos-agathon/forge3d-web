@@ -10,7 +10,7 @@ import { ImageBasedLighting } from "../../src-ts/ibl.js";
 import { Forge3DScene } from "../../src-ts/scene.js";
 
 const DEFAULT_LIGHTING_BYTES = 64 * 112 + 32;
-const DEFAULT_MATERIAL_BYTES = 256 * 64 + 16;
+const DEFAULT_MATERIAL_BYTES = 256 * 208 + 16;
 const SCENE_OVERHEAD_BYTES = DEFAULT_LIGHTING_BYTES + DEFAULT_MATERIAL_BYTES;
 
 function pointLight(

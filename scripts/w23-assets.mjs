@@ -9,10 +9,13 @@ import { assetDerivation, resetDerivationInputs, generatorOutputProof } from './
 export const assetManifestPath = 'docs/parity/w23-assets.json';
 const directories = ['assets', 'tests/fixtures', 'tests/golden', 'docs/native-assets', 'docs/evidence-sources', 'examples/migration'];
 const textExtensions = new Set(['.json', '.txt', '.md', '.py', '.rs', '.wgsl', '.js', '.mjs', '.ts', '.svg', '.obj', '.mtl', '.csv', '.html', '.cpt', '.npy.json']);
+// Git converts line endings for this extensionless notice. Other vendored
+// licenses have byte-preserving checkout rules and retain their raw hashes.
+const isTextAsset = path => path === prefix + 'assets/three/LICENSE' || textExtensions.has(extname(path));
 export function assetFiles() { return directories.flatMap(d => filesBelow(prefix + d)).sort(); }
 export function assetBytes(path, repositoryRoot = root) {
   const bytes = readFileSync(join(repositoryRoot, path));
-  return textExtensions.has(extname(path)) ? Buffer.from(bytes.toString('utf8').replace(/\r\n?/g, '\n')) : bytes;
+  return isTextAsset(path) ? Buffer.from(bytes.toString('utf8').replace(/\r\n?/g, '\n')) : bytes;
 }
 function provenanceFiles(path) {
   const directory = path.slice(0, path.lastIndexOf('/'));
@@ -49,14 +52,14 @@ export function createAssetManifest() {
       const bytes = assetBytes(path), raw = readFileSync(join(root, path));
       const object = createHash('sha1').update(`blob ${raw.length}\0`).update(raw).digest('hex');
       const preserved = nativeAssets.get(path) ?? nativeObjects.get(object);
-      const native = preserved ?? (textExtensions.has(extname(path)) ? normalizedNative.get(sha256(bytes)) : undefined);
+      const native = preserved ?? (isTextAsset(path) ? normalizedNative.get(sha256(bytes)) : undefined);
       const provenance = provenanceFiles(path).filter(p=>p.includes('/scripts/')||readFileSync(join(root,p),'utf8').includes(path.split('/').at(-1)));
       const derivation=native?undefined:assetDerivation(path,{root,nativeByDigest});
       if(derivation){for(const input of [...(derivation.inputs??[]),...(derivation.generator?[derivation.generator]:[])])if(!input.ref&&!provenance.includes(input.path))provenance.push(input.path);}
       const sourceRevision = revisions.get(path);
       if (sourceRevision) provenance.push(`git:${sourceRevision}:${path}`);
       else if (!native && !provenance.length && !derivation) throw Error(`New asset needs an explicit generator/provenance manifest before admission: ${path}`);
-      return { path, sha256: sha256(bytes), bytes: bytes.length, hashMode: textExtensions.has(extname(path)) ? 'utf8-lf' : 'raw',
+      return { path, sha256: sha256(bytes), bytes: bytes.length, hashMode: isTextAsset(path) ? 'utf8-lf' : 'raw',
         role: path.includes('/docs/native-assets/') ? 'historical-native-illustration' : path.includes('/docs/evidence-sources/') ? 'evidence-source-snapshot' : path.includes('/tests/golden/') ? 'regression-control' : path.includes('/tests/fixtures/') ? 'test-input' : 'browser-runtime-or-example-input',
         origin: native ? preserved ? 'native-byte-preserved' : 'native-text-normalized' : /w05-camera-native|w06-aov-native|w04-terrain-pbr-native|terrain-single-tile|single-tile-oracle|applications(-provenance)?\.json/.test(path) || path.includes('/tests/golden/w23/') || /tests\/golden\/(?:w07\/|w10\/native\/)/.test(path) || derivation.kind==='native-kernel-capture' || derivation.kind==='converted-native-data' ? 'native-derived' : 'browser-owned-see-provenance',
         ...(native ? { native } : {derivation}), provenance };
