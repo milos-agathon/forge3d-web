@@ -228,12 +228,15 @@ for (const dist of [false, true]) {
                 (window as any).__mapColorPasses = [];
                 (window as any).__mapEnvironmentCompilations = [];
                 (window as any).__mapCaptureCompilations = [];
-                const renderPipeline = GPUDevice.prototype.createRenderPipeline;
-                GPUDevice.prototype.createRenderPipeline = function (descriptor) {
-                    if (descriptor.label === 'environment-water-aov-pipeline') (window as any).__mapEnvironmentCompilations.push(descriptor.fragment?.entryPoint);
-                    if (['fs_capture_primary', 'fs_capture_surface', 'fs_aov', 'fs_surface'].includes(descriptor.fragment?.entryPoint ?? '')) (window as any).__mapCaptureCompilations.push(descriptor.fragment?.entryPoint);
-                    return renderPipeline.call(this, descriptor);
-                };
+                // Scatter pipelines are created asynchronously, all others synchronously.
+                for (const key of ['createRenderPipeline', 'createRenderPipelineAsync'] as const) {
+                    const renderPipeline = GPUDevice.prototype[key];
+                    (GPUDevice.prototype as any)[key] = function (descriptor: GPURenderPipelineDescriptor) {
+                        if (descriptor.label === 'environment-water-aov-pipeline') (window as any).__mapEnvironmentCompilations.push(descriptor.fragment?.entryPoint);
+                        if (['fs_capture_primary', 'fs_capture_surface', 'fs_aov', 'fs_surface'].includes(descriptor.fragment?.entryPoint ?? '')) (window as any).__mapCaptureCompilations.push(`${descriptor.label}:${descriptor.fragment?.entryPoint}`);
+                        return (renderPipeline as any).call(this, descriptor);
+                    };
+                }
                 const renderPass = GPUCommandEncoder.prototype.beginRenderPass;
                 GPUCommandEncoder.prototype.beginRenderPass = function (descriptor) {
                     if (this.label === 'forge3d-web-map-depth-reference') (window as any).__mapReferencePasses.push(descriptor.label);
@@ -296,7 +299,10 @@ for (const dist of [false, true]) {
             if (kind === 'vector-clipped') expect(result.referencePasses).toContain('forge3d-web-capture-primary');
             if (kind !== 'water' && kind !== 'effects' && kind !== 'vector-clipped') {
                 expect(result.referencePasses).toEqual([]);
-                expect(result.captureCompilations).toEqual([]);
+                // Scatter layers prepare their capture pipelines with the display set.
+                // Nothing else may compile one for a plain map frame.
+                expect(result.captureCompilations.sort()).toEqual(kind === 'terrain-environment' ? []
+                    : ['fs_capture_primary', 'fs_capture_primary', 'fs_capture_surface'].map(entry => `scatter-pipeline:${entry}`));
             }
             expect(result.drawCalls).toBeGreaterThan(0);
         });

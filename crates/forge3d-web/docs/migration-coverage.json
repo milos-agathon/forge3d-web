@@ -5160,10 +5160,10 @@
     },
     {
       "path": "crates/forge3d-web/tests/playwright/w06_capture.spec.ts",
-      "sha256": "01c6a2bc703dcd1e6f93a3b4b262397e8d2928ccbb82bc0d13ae871dc215ac2b",
+      "sha256": "ce7f8416d14f200605f53097ff725fc51f91fc801cfa15c4add002b10eb1ab50",
       "declarations": [
         "C08 ${dist ? 'dist' : 'source'}: capture compiles optional kernels only when requested",
-        "C08 ${dist ? 'dist' : 'source'}: vector and scatter capture pipelines compile on demand and are reused",
+        "C08 ${dist ? 'dist' : 'source'}: vector capture pipelines compile on demand, scatter prepares its set once and both are reused",
         "R02/C07: exact HDR, AOV, depth, ID and motion readback with padded rows",
         "C08: offline accumulation, adaptive convergence and native session semantics",
         "C08: AOV-guided WebGPU denoiser meets the acceptance and matches the CPU reference",
@@ -5414,7 +5414,7 @@
     },
     {
       "path": "crates/forge3d-web/tests/playwright/w18_mapscene.spec.ts",
-      "sha256": "9aafa267df2daeecfbff69e7ea4beeb55b3c71fa07c25f4a1751ab3a06af23ba",
+      "sha256": "84fe44c3807995cdd02708dad29d689eacb49f203f31a1302848998a9c8c2c02",
       "declarations": [
         "W18 ${label}: lost scoped devices fail and the next scope recreates them",
         "W18 ${label}: scoped devices preserve every frame and close after failure",
