@@ -1737,8 +1737,8 @@
     },
     {
       "path": "crates/forge3d-web/docs/evidence-sources/examples/test-w09.html.txt",
-      "sha256": "5b740fb4c7be155598193dc04dde688e96c1b89ee7cc3180b446834199f88981",
-      "bytes": 24440,
+      "sha256": "142f9af431c03c133385b6d5420d6bef01cfb7ed253641f21672e840e2b00963",
+      "bytes": 24949,
       "hashMode": "utf8-lf",
       "role": "evidence-source-snapshot",
       "origin": "browser-owned-see-provenance",
@@ -1748,7 +1748,7 @@
         "inputs": [
           {
             "path": "crates/forge3d-web/examples/test-w09.html",
-            "sha256": "5b740fb4c7be155598193dc04dde688e96c1b89ee7cc3180b446834199f88981",
+            "sha256": "142f9af431c03c133385b6d5420d6bef01cfb7ed253641f21672e840e2b00963",
             "hashMode": "utf8-lf"
           }
         ],
@@ -1787,8 +1787,8 @@
     },
     {
       "path": "crates/forge3d-web/docs/evidence-sources/examples/test-w11-postfx.html.txt",
-      "sha256": "a922ad1c5c942bcb25f4ab9bf418a3874ed11845826d81466a5aa1534d29c598",
-      "bytes": 14000,
+      "sha256": "002d49290b5becd92ab5a67feff3cc6fc6685f5c4762efdcf0aad511b823e473",
+      "bytes": 13804,
       "hashMode": "utf8-lf",
       "role": "evidence-source-snapshot",
       "origin": "browser-owned-see-provenance",
@@ -1798,7 +1798,7 @@
         "inputs": [
           {
             "path": "crates/forge3d-web/examples/test-w11-postfx.html",
-            "sha256": "a922ad1c5c942bcb25f4ab9bf418a3874ed11845826d81466a5aa1534d29c598",
+            "sha256": "002d49290b5becd92ab5a67feff3cc6fc6685f5c4762efdcf0aad511b823e473",
             "hashMode": "utf8-lf"
           }
         ],
@@ -1912,7 +1912,7 @@
     },
     {
       "path": "crates/forge3d-web/docs/evidence-sources/provenance.json",
-      "sha256": "136dffb3e9312458574851df240e28a9de378ea6e520efd0ee725edad3570558",
+      "sha256": "b542fbd4552a018bf9aa183a44cad2f0452c632d3092f842db496454efda5115",
       "bytes": 27133,
       "hashMode": "utf8-lf",
       "role": "evidence-source-snapshot",
@@ -2341,8 +2341,8 @@
     },
     {
       "path": "crates/forge3d-web/docs/evidence-sources/tests/playwright/w06_capture.spec.ts.txt",
-      "sha256": "ce7f8416d14f200605f53097ff725fc51f91fc801cfa15c4add002b10eb1ab50",
-      "bytes": 19014,
+      "sha256": "a31a99ac43e65bd3a0a6c0c14902073419e1b36d7f682efeb039ed6093a85687",
+      "bytes": 19213,
       "hashMode": "utf8-lf",
       "role": "evidence-source-snapshot",
       "origin": "browser-owned-see-provenance",
@@ -2352,7 +2352,7 @@
         "inputs": [
           {
             "path": "crates/forge3d-web/tests/playwright/w06_capture.spec.ts",
-            "sha256": "ce7f8416d14f200605f53097ff725fc51f91fc801cfa15c4add002b10eb1ab50",
+            "sha256": "a31a99ac43e65bd3a0a6c0c14902073419e1b36d7f682efeb039ed6093a85687",
             "hashMode": "utf8-lf"
           }
         ],
@@ -66705,7 +66705,7 @@
         "inputs": [
           {
             "path": "crates/forge3d-web/examples/test-w09.html",
-            "sha256": "5b740fb4c7be155598193dc04dde688e96c1b89ee7cc3180b446834199f88981",
+            "sha256": "142f9af431c03c133385b6d5420d6bef01cfb7ed253641f21672e840e2b00963",
             "hashMode": "utf8-lf"
           },
           {

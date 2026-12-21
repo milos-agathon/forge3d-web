@@ -5160,7 +5160,7 @@
     },
     {
       "path": "crates/forge3d-web/tests/playwright/w06_capture.spec.ts",
-      "sha256": "ce7f8416d14f200605f53097ff725fc51f91fc801cfa15c4add002b10eb1ab50",
+      "sha256": "a31a99ac43e65bd3a0a6c0c14902073419e1b36d7f682efeb039ed6093a85687",
       "declarations": [
         "C08 ${dist ? 'dist' : 'source'}: capture compiles optional kernels only when requested",
         "C08 ${dist ? 'dist' : 'source'}: vector capture pipelines compile on demand, scatter prepares its set once and both are reused",
