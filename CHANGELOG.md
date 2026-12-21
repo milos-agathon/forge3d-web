@@ -11,7 +11,22 @@ This project adheres to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 - Added fail-closed SAF-03 shipping-Safari acceptance with exact Selenium 4.35.0/SafariDriver automation, native input and screenshot proof, independent 30-cycle visibility and persisted-true BFCache evidence, a cold-reload control, complete FND-07 benchmark retention, and a separately inventoried probe-only Safari Technology Preview result. Safari remains `NOT_PROVEN` pending protected physical execution.
 
 ### Changed
+- **Breaking change** for browser consumers. Awaited `runtime.readRgba()` and
+  `runtime.capture()` can now reject with `details.reason === "pending"` on
+  cold object pipelines. Keep the scene fixed and prepare before either call.
+
+  ```ts
+  await runtime.prepareObjectPipelines().ready;
+  const pixels = await runtime.readRgba();
+  const capture = await runtime.capture();
+  ```
+
 - Narrowed the repository to browser/npm/WASM scope by removing Python/native surfaces, legacy root source, old examples/docs/assets, and generated local artifacts.
+
+### Fixed
+- `MapScene.render()` waits for object pipelines and supports cancellation
+  during preparation. Compilation failures and a 30-second timeout reject the render.
+- Idle viewers redraw once when the active scene's pipelines are ready.
 
 ## [1.26.3] - 2026-06-18
 ### Fixed

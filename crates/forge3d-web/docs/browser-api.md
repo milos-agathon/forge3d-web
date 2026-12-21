@@ -206,6 +206,29 @@ If a required pipeline fails to compile, `ready` rejects and `render()` throws
 a `Forge3DError` with `details.reason === "failed"`. Remove the affected batch
 or replace the runtime before retrying.
 
+**Breaking change from the previous release.** On a cold scene, even an
+awaited `runtime.readRgba()` or `runtime.capture()` can now reject with
+`details.reason === "pending"` while object pipelines compile. If you own
+the runtime and keep the scene fixed, wait after applying all setters and
+before reading or capturing. Neither operation needs an extra display frame.
+
+```ts
+await runtime.prepareObjectPipelines().ready;
+const pixels = await runtime.readRgba();
+const capture = await runtime.capture();
+```
+
+If the scene can change while waiting, check that it is still current.
+On `"pending"`, prepare the current keys again and retry only the intended
+operation. Propagate compilation failures.
+
+`MapScene.render()` waits for its own object pipelines. You can abort via
+`signal`. Compilation errors propagate and a 30-second preparation timeout
+rejects with `SHADER_COMPILATION_FAILED` and `details.reason === "timeout"`.
+An idle viewer schedules one redraw when its pending pipelines become ready
+if the same runtime and scene are still active. A failed job for the current
+scene goes to the viewer's error handler.
+
 Call `enableObjectPicking()` before rendering. Each successful submission
 starts independent pick preparation. Save `runtime.submittedFrame`, await
 `runtime.preparePickPipelines().ready` and pass that token and physical
