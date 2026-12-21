@@ -14,6 +14,27 @@ import { tryReadMapFrame, createMapRuntime, configureMapRuntime } from './runtim
 import { createScopedMapRuntime } from './map-render-context.js';
 import type { PreparedMapLayers } from './map-layer-adapters.js';
 import type { SceneRecipeInput, MapSceneRenderOptions, MapFrameMetrics } from './map-scene-types.js';
+
+// Each frame owns its runtime. Retrying the recipe would start cold again.
+async function waitForMapPipelines(runtime: Forge3DRuntime, signal: AbortSignal): Promise<void> {
+    mapCancelled(signal);
+    const timeoutMs = 30_000;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let abort!: () => void;
+    const stopped = new Promise<never>((_, reject) => {
+        abort = () => reject(new Forge3DError('REQUEST_CANCELLED', 'MapScene operation cancelled'));
+        signal.addEventListener('abort', abort, { once: true });
+        timer = setTimeout(() => reject(new Forge3DError('SHADER_COMPILATION_FAILED',
+            'MapScene object pipeline preparation timed out', { reason: 'timeout', timeoutMs })), timeoutMs);
+    });
+    try {
+        await Promise.race([runtime.prepareObjectPipelines().ready, stopped]);
+    } finally {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', abort);
+    }
+}
+
 /** Convert the point renderer's hardware depth to W06 normalized view-space depth. */
 export function mapLinearDepth(depth: Float32Array, camera: CameraInput): Float32Array {
     if (camera.projection === 'orthographic')
@@ -120,6 +141,8 @@ export async function renderMapFrame(input: SceneRecipeInput, layers: PreparedMa
             runtime.setCamera(camera); runtime.setScene(snapshot);
             if (terrainNode?.kind === 'terrain') runtime.setTerrain(terrainNode.terrain);
         });
+        await waitForMapPipelines(runtime, signal);
+        mapCancelled(signal);
         // Default offscreen output is drawn by readback itself. Explicit canvas
         // presentation and temporal effects still need their display lifecycle.
         // Display depth includes nodata's clear-colored placeholder triangles;
