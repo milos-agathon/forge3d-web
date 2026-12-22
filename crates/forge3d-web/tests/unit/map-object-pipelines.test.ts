@@ -2,12 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Forge3DRuntime, Forge3DScene, Forge3DError } from "../../src-ts/index.js";
 import { renderMapFrame } from "../../src-ts/map-render.js";
 import * as internals from "../../src-ts/runtime-internals.js";
+import { deferred } from "./deferred.js";
 
 function coldFrame(canvas = false) {
   vi.useFakeTimers();
   vi.stubGlobal("OffscreenCanvas", class {});
   const controller = new AbortController();
-  const gate = Promise.withResolvers<void>();
+  const gate = deferred<void>();
   const pixels = new Uint8Array(4);
   const scene = Forge3DScene.create();
   const runtime = {

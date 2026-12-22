@@ -20,6 +20,7 @@ import {
   Forge3DViewer,
   setViewerRuntimeFactoryForTests,
 } from "../../src-ts/viewer.js";
+import { deferred } from "./deferred.js";
 
 class FakeRuntime {
   disposed = false;
@@ -602,7 +603,7 @@ describe("Forge3DViewer", () => {
   });
 
   function coldRuntime() {
-    const gate = Promise.withResolvers<void>();
+    const gate = deferred<void>();
     const runtime = Object.assign(new FakeRuntime(), {
       renderSubmitted: false,
       prepareObjectPipelines: vi.fn(() => ({ generation: 1, pending: 1, ready: gate.promise })),
@@ -631,7 +632,7 @@ describe("Forge3DViewer", () => {
   it.each(["postfx", "vector"])("defers a viewer frame during %s readback without disposing the runtime", async kind => {
     // Keep the real capture lease and pipeline preparation guard. Only the
     // WASM boundary is fake, with a read spanning one animation frame.
-    const read = Promise.withResolvers<void>();
+    const read = deferred<void>();
     const inner = Object.assign(new FakeRuntime(), {
       clearColor: () => [0, 0, 0, 1],
       prepareObjectPipelines: vi.fn(),
@@ -691,7 +692,7 @@ describe("Forge3DViewer", () => {
     const { runtime, gate } = coldRuntime();
     const viewer = await createViewer(runtime);
     rafCallbacks.shift()!(0);
-    const next = Promise.withResolvers<void>();
+    const next = deferred<void>();
     runtime.prepareObjectPipelines.mockReturnValue({ generation: 1, pending: 1, ready: next.promise });
     viewer.setTerrain({ width: 2, height: 2, heights: new Float32Array(4) });
     rafCallbacks.shift()!(1);
