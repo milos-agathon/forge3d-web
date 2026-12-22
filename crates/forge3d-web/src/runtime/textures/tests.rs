@@ -189,7 +189,7 @@ fn textures_layout_has_six_entries_and_two_ledger_keys() {
         assert_eq!(entry.binding, index as u32);
     }
     assert_eq!(texture_memory_keys().len(), 2);
-    assert_eq!(FALLBACK_BYTES, 20);
+    assert_eq!(FALLBACK_BYTES, 24);
 }
 
 #[test]
@@ -214,5 +214,22 @@ fn envelope_matches_browser_defaults_and_relationships() {
         serde_json::json!({"sampler":{"maxAnisotropy":4294967296u64}}),
     ] {
         assert!(materials_and_textures_from_json(&snapshot_json(textures)).is_err());
+    }
+}
+
+#[test]
+fn compact_scatter_rejects_only_the_two_unbound_specular_maps() {
+    for limit in [16, 17, 18, 24] {
+        for (semantic, (field, _)) in super::SEMANTIC_FIELDS.iter().enumerate() {
+            let result = super::validate_scatter_map(7, semantic, limit);
+            if limit < 18 && matches!(*field, "specular" | "specularColor") {
+                let error = result.unwrap_err();
+                assert_eq!(error.code(), super::Forge3DErrorCode::UnsupportedFeature);
+                assert!(error.message().contains(field));
+                assert!(error.message().contains("maxSampledTexturesPerShaderStage >= 18"));
+            } else {
+                result.unwrap();
+            }
+        }
     }
 }

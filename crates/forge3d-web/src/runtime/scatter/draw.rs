@@ -14,7 +14,6 @@ impl ScatterResources {
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         runtime: &Forge3DRuntime,
-        cascade_layout: &wgpu::BindGroupLayout,
         cascade: &wgpu::BindGroup,
         bias: wgpu::DepthBiasState,
     ) {
@@ -37,24 +36,13 @@ impl ScatterResources {
 
         let lighting = runtime.lighting.as_ref().unwrap();
         let textures = runtime.textures.as_ref().unwrap();
-        let mut cached = self.shadow.borrow_mut();
-        if cached
-            .as_ref()
-            .is_none_or(|(old_bias, _)| *old_bias != bias)
-        {
-            let device = &runtime.context.as_ref().unwrap().device;
-            let layouts = [
-                &self.layout,
-                &lighting.bind_group_layout,
-                &textures.bind_group_layout,
-                cascade_layout,
-            ];
-            *cached = Some((
-                bias,
-                pipeline::create_shadow(device, layouts, &self.capture_shader, bias),
-            ));
-        }
-        pass.set_pipeline(&cached.as_ref().unwrap().1);
+        let Some(pipeline) = runtime
+            .object_pipelines
+            .pipeline(Key::shadow(self.features, bias))
+        else {
+            return;
+        };
+        pass.set_pipeline(&pipeline);
         pass.set_bind_group(1, &lighting.bind_group, &[]);
         pass.set_bind_group(3, cascade, &[]);
         for (material_index, draw) in draws {
@@ -96,29 +84,37 @@ pub(super) fn group(
     camera: &wgpu::Buffer,
     settings: &wgpu::Buffer,
     height: &wgpu::TextureView,
-    pages: &wgpu::TextureView,
+    pages: Option<&wgpu::TextureView>,
+    texture_uvs: &wgpu::Buffer,
 ) -> wgpu::BindGroup {
+    let mut entries = vec![
+        wgpu::BindGroupEntry {
+            binding: 0,
+            resource: camera.as_entire_binding(),
+        },
+        wgpu::BindGroupEntry {
+            binding: 1,
+            resource: settings.as_entire_binding(),
+        },
+        wgpu::BindGroupEntry {
+            binding: 2,
+            resource: wgpu::BindingResource::TextureView(height),
+        },
+        wgpu::BindGroupEntry {
+            binding: 4,
+            resource: texture_uvs.as_entire_binding(),
+        },
+    ];
+    if let Some(pages) = pages {
+        entries.push(wgpu::BindGroupEntry {
+            binding: 3,
+            resource: wgpu::BindingResource::TextureView(pages),
+        });
+    }
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("scatter-draw"),
         layout,
-        entries: &[
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: camera.as_entire_binding(),
-            },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: settings.as_entire_binding(),
-            },
-            wgpu::BindGroupEntry {
-                binding: 2,
-                resource: wgpu::BindingResource::TextureView(height),
-            },
-            wgpu::BindGroupEntry {
-                binding: 3,
-                resource: wgpu::BindingResource::TextureView(pages),
-            },
-        ],
+        entries: &entries,
     })
 }
 pub(super) fn draw(
@@ -127,12 +123,14 @@ pub(super) fn draw(
     camera: &wgpu::Buffer,
     height: &wgpu::TextureView,
     pages: &wgpu::TextureView,
+    fallback_uvs: &wgpu::Buffer,
     mesh: &ScatterMesh,
+    owners: &[(u32,u32)],
     color: [f32; 4],
     material_index: u32,
     capacity: usize,
 ) -> Draw {
-    let vertices: Vec<LitVertex> = mesh
+    let mut vertices: Vec<LitVertex> = mesh
         .positions
         .chunks_exact(3)
         .zip(mesh.normals.chunks_exact(3))
@@ -140,7 +138,12 @@ pub(super) fn draw(
         .map(|(index, (p, n))| LitVertex {
             position: p.try_into().unwrap(),
             normal: n.try_into().unwrap(),
-            color,
+            color: mesh
+                .colors
+                .get(index * 4..index * 4 + 4)
+                .map_or(color, |rgba| {
+                    std::array::from_fn(|channel| rgba[channel] * color[channel])
+                }),
             uv: mesh
                 .uvs
                 .get(index * 2..index * 2 + 2)
@@ -156,6 +159,13 @@ pub(super) fn draw(
             previous_position: p.try_into().unwrap(),
         })
         .collect();
+    let mut first = 0;
+    for &(end, owner) in owners {
+        for v in &mut vertices[first..end as usize] {
+            v.object_id = owner;
+        }
+        first = end as usize;
+    }
     let vertex = context
         .device
         .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -182,12 +192,34 @@ pub(super) fn draw(
         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
-    let bind = group(&context.device, layout, camera, &settings, height, pages);
+    let texture_uv_lanes = (mesh.texture_uvs.len() / vertices.len() / 4) as u32;
+    let texture_uvs = if texture_uv_lanes != 0 {
+        context
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("scatter-texture-uvs"),
+                contents: bytemuck::cast_slice(&mesh.texture_uvs),
+                usage: wgpu::BufferUsages::STORAGE,
+            })
+    } else {
+        fallback_uvs.clone()
+    };
+    let bind = group(
+        &context.device,
+        layout,
+        camera,
+        &settings,
+        height,
+        Some(pages),
+        &texture_uvs,
+    );
     Draw {
         vertex,
         index,
         instances,
         settings,
+        texture_uvs,
+        texture_uv_lanes,
         group: bind,
         index_count: mesh.indices.len() as u32,
         count: 0,
@@ -197,30 +229,4 @@ pub(super) fn draw(
             .map(|p| p[1])
             .fold(0.0, f32::max),
     }
-}
-pub(super) fn pipelines(
-    device: &wgpu::Device,
-    layouts: [&wgpu::BindGroupLayout; 4],
-    features: ShaderFeatures,
-    format: wgpu::TextureFormat,
-) -> (wgpu::RenderPipeline, wgpu::ShaderModule) {
-    let normal = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("scatter-shader"),
-        source: wgpu::ShaderSource::Wgsl(shader::shader(features).into()),
-    });
-    let capture = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("scatter-capture-shader"),
-        source: wgpu::ShaderSource::Wgsl(shader::shader(features.with_capture()).into()),
-    });
-    (
-        pipeline::create(
-            device,
-            layouts,
-            &normal,
-            format,
-            None,
-            features.capture_blend(),
-        ),
-        capture,
-    )
 }

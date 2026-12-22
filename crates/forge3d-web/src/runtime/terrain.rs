@@ -804,6 +804,7 @@ pub(super) fn resize_runtime(runtime: &mut Forge3DRuntime, size: JsValue) -> Res
         _ => None,
     };
     let mut resized_memory = runtime.memory.clone();
+    resized_memory.release(super::scatter::pick::KEY);
     let environment_bytes = runtime
         .environment
         .as_ref()
@@ -862,6 +863,7 @@ pub(super) fn resize_runtime(runtime: &mut Forge3DRuntime, size: JsValue) -> Res
             "Runtime surface state is not available",
         )
     })?;
+    let resized_depth = DepthAttachment::new(&context, width, height);
     runtime.canvas.set_width(width);
     runtime.canvas.set_height(height);
     surface_state
@@ -869,11 +871,17 @@ pub(super) fn resize_runtime(runtime: &mut Forge3DRuntime, size: JsValue) -> Res
         .map_err(map_core_error)?;
     runtime.width = width;
     runtime.height = height;
+    runtime.pick_target = None;
     runtime.memory = resized_memory;
     runtime.environment = resized_environment;
-    runtime.postfx = resized_postfx;
-    runtime.vectors = resized_vectors;
-    runtime.depth_attachment = Some(DepthAttachment::new(&context, width, height));
+    let retired_postfx = std::mem::replace(&mut runtime.postfx, resized_postfx);
+    let retired_vectors = std::mem::replace(&mut runtime.vectors, resized_vectors);
+    let retired_depth = runtime.depth_attachment.replace(resized_depth);
+    // Future frames and picks now use the replacement targets. Destroy the
+    // old owned textures without waiting for their JS wrappers to be collected.
+    retire_resize_target(retired_postfx, super::postfx::Resources::retire_resize_targets);
+    retire_resize_target(retired_vectors, super::vector::Resources::retire_resize_targets);
+    retire_resize_target(retired_depth, |depth| depth.texture.destroy());
     runtime
         .memory
         .replace(DEPTH_TEXTURE_KEY, MemoryCategory::Textures, depth_bytes)?;
@@ -892,6 +900,46 @@ pub(super) fn resize_runtime(runtime: &mut Forge3DRuntime, size: JsValue) -> Res
     }
     super::render_change::applied(runtime, super::render_change::Change::Size);
     Ok(())
+}
+
+fn retire_resize_target<T>(retired: Option<T>, destroy: impl FnOnce(T)) {
+    if let Some(retired) = retired {
+        destroy(retired);
+    }
+}
+
+#[cfg(test)]
+mod resize_retirement_tests {
+    use super::retire_resize_target;
+    use std::cell::Cell;
+
+    struct MockTarget<'a> {
+        destroyed: &'a Cell<usize>,
+        shared: &'a Cell<usize>,
+    }
+
+    impl MockTarget<'_> {
+        fn destroy(self) {
+            assert_eq!(self.destroyed.replace(1), 0);
+            assert_eq!(self.shared.get(), 0);
+        }
+    }
+
+    #[test]
+    fn retires_each_replaced_target_once_and_preserves_current_and_shared_targets() {
+        let a = Cell::new(0);
+        let b = Cell::new(0);
+        let c = Cell::new(0);
+        let shared = Cell::new(0);
+        let mut current = None;
+        for destroyed in [&a, &b, &c] {
+            let retired = current.replace(MockTarget { destroyed, shared: &shared });
+            retire_resize_target(retired, MockTarget::destroy);
+            assert_eq!(destroyed.get(), 0);
+        }
+        assert_eq!([a.get(), b.get(), c.get(), shared.get()], [1, 1, 0, 0]);
+        assert!(std::ptr::eq(current.unwrap().destroyed, &c));
+    }
 }
 
 #[repr(C)]
@@ -1068,7 +1116,9 @@ pub(super) struct TerrainPipelineCache {
     probe_pipeline_layout: wgpu::PipelineLayout,
     probe_textured_pipeline_layout: wgpu::PipelineLayout,
     masked_layouts: Vec<wgpu::PipelineLayout>,
-    variants: std::cell::RefCell<std::collections::HashMap<(u64, wgpu::TextureFormat, u32, bool), TerrainPipelineVariant>>,
+    variants: std::cell::RefCell<
+        std::collections::HashMap<(u64, wgpu::TextureFormat, u32, bool), TerrainPipelineVariant>,
+    >,
     /// Offline capture pipelines keyed by capture-specialized features.
     capture_variants:
         std::collections::HashMap<(u64, super::offline::CapturePass, bool), wgpu::RenderPipeline>,
@@ -1315,15 +1365,8 @@ impl TerrainPipelineCache {
         self.sampled_variant(device, features, surface_format, 1, false)
     }
 
-    pub(super) fn sampled_variant(
-        &self,
-        device: &wgpu::Device,
-        features: ShaderFeatures,
-        surface_format: wgpu::TextureFormat,
-        samples: u32,
-        linear: bool,
-    ) -> TerrainPipelineVariant {
-        let pipeline_layout = if features.masked_reflection() || features.aerial() {
+    pub(super) fn layout_for(&self, features: ShaderFeatures) -> &wgpu::PipelineLayout {
+        if features.masked_reflection() || features.aerial() {
             &self.masked_layouts[ProfileKey::from_features(features).index()]
         } else {
             match (features.probes(), features.samples_scene_textures()) {
@@ -1332,7 +1375,18 @@ impl TerrainPipelineCache {
                 (true, false) => &self.probe_pipeline_layout,
                 (true, true) => &self.probe_textured_pipeline_layout,
             }
-        };
+        }
+    }
+
+    pub(super) fn sampled_variant(
+        &self,
+        device: &wgpu::Device,
+        features: ShaderFeatures,
+        surface_format: wgpu::TextureFormat,
+        samples: u32,
+        linear: bool,
+    ) -> TerrainPipelineVariant {
+        let pipeline_layout = self.layout_for(features);
         self.variants.borrow_mut()
             .entry((features.bits(), surface_format, samples, linear))
             .or_insert_with(|| {
@@ -4026,6 +4080,16 @@ fn vs_main(input: VertexInput) -> VertexOutput {
 
 @fragment
 fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
+    return terrain_coverage_color(terrain_display_color(input));
+}
+
+fn terrain_coverage_color(shaded: vec4f) -> vec4f {
+    let marker = (forge3d_material(forge3d_material_meta.default_index).flags >> 10u) & 3u;
+    if marker == 0u { return shaded; }
+    return vec4f(select(0.0,1.0,marker == 2u),0.0,0.0,shaded.a);
+}
+
+fn terrain_display_color(input: VertexOutput) -> vec4f {
     if ((camera.camera_position.w == -1.0 || camera.camera_position.w == -3.0) && input.world_position.y < camera.camera_forward.w) { discard; }
     if ((camera.camera_position.w == -2.0 || camera.camera_position.w == -4.0) && input.world_position.z < camera.camera_forward.w) { discard; }
     if (params.debug_view == 1u) {
@@ -4519,7 +4583,7 @@ fn terrain_screen_sample(input: VertexOutput) -> TerrainSample {
     // #endif
 }
 
-fn terrain_capture_sample(input: VertexOutput) -> TerrainSample {
+fn terrain_radiance_sample(input: VertexOutput) -> TerrainSample {
     var result: TerrainSample;
     result.radiance = color_ramp.clear_color.xyz;
     result.albedo = vec3<f32>(0.0);
@@ -4543,11 +4607,11 @@ fn terrain_capture_sample(input: VertexOutput) -> TerrainSample {
 
 @fragment
 fn fs_radiance(input: VertexOutput) -> @location(0) vec4<f32> {
-    let terrain = terrain_capture_sample(input);
+    let terrain = terrain_radiance_sample(input);
     if !terrain.covered {
         discard;
     }
-    return vec4<f32>(terrain.radiance, 1.0);
+    return terrain_coverage_color(vec4<f32>(terrain.radiance, 1.0));
 }
 
 // #if capture
@@ -4596,7 +4660,7 @@ fn fs_capture_depth(input: VertexOutput) -> CapturePrimaryOutput {
         && all(input.uv <= vec2<f32>(1.0));
     // #endif
     if (params.render_mode == 1u) {
-        covered = terrain_capture_sample(input).covered;
+        covered = terrain_radiance_sample(input).covered;
     }
     var output: CapturePrimaryOutput;
     output.color = vec4<f32>(0.0);
@@ -4608,9 +4672,9 @@ fn fs_capture_depth(input: VertexOutput) -> CapturePrimaryOutput {
 
 @fragment
 fn fs_capture_primary(input: VertexOutput) -> CapturePrimaryOutput {
-    let shaded = terrain_capture_sample(input);
+    let shaded = terrain_radiance_sample(input);
     var output: CapturePrimaryOutput;
-    output.color = vec4<f32>(shaded.radiance, 1.0);
+    output.color = terrain_coverage_color(vec4<f32>(shaded.radiance, 1.0));
     output.depth = select(1.0, capture_linear_depth(input.world_position), shaded.covered);
     output.id = select(0u, camera.capture_ids.x, shaded.covered);
     // Screen mode covers fixed NDC; only perspective terrain moves on screen.
@@ -4624,7 +4688,7 @@ fn fs_capture_primary(input: VertexOutput) -> CapturePrimaryOutput {
 
 @fragment
 fn fs_capture_surface(input: VertexOutput) -> CaptureSurfaceOutput {
-    let shaded = terrain_capture_sample(input);
+    let shaded = terrain_radiance_sample(input);
     var output: CaptureSurfaceOutput;
     output.albedo = select(vec4<f32>(0.0), vec4<f32>(shaded.albedo, forge3d_material(0u).surface.x), shaded.covered);
     output.normal = select(vec4<f32>(0.0), vec4<f32>(shaded.normal, forge3d_material(0u).surface.y), shaded.covered);

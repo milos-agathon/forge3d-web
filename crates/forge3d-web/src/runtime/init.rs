@@ -216,7 +216,7 @@ pub(super) async fn create_runtime_with_context(
         None
     };
 
-    Ok(Forge3DRuntime {
+    let runtime = Forge3DRuntime {
         canvas,
         gpu_runtime: Some(gpu_runtime),
         context: Some(context),
@@ -229,6 +229,10 @@ pub(super) async fn create_runtime_with_context(
         postfx: None,
         vectors: None,
         scatter: None,
+        object_pipelines: Default::default(),
+        pick_pipelines: Default::default(),
+        picking: false,
+        pick_target: None,
         coverage: Default::default(),
         time_seconds: 0.0,
         probe_count: 0,
@@ -247,6 +251,7 @@ pub(super) async fn create_runtime_with_context(
         width,
         height,
         clear_color: options.clear_color(),
+        transmission_preview: options.transmission_preview,
         diagnostics_enabled: options.diagnostics,
         disposed: false,
         max_texture_dimension_2d: limits.max_texture_dimension_2d,
@@ -273,7 +278,11 @@ pub(super) async fn create_runtime_with_context(
         offline: None,
         offline_pipelines: None,
         vt_registry: forge3d_core::terrain_vt::VtSourceRegistry::new(),
-    })
+    };
+    if prime_terrain && runtime.transmission_preview.is_some() {
+        runtime.object_pipelines.prime_preview_resolve(&runtime);
+    }
+    Ok(runtime)
 }
 
 /// Validate terrain layouts and, for public creation, the initial pipeline.

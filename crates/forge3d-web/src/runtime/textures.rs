@@ -14,7 +14,7 @@ use crate::error::{map_core_error, Forge3DErrorCode, WebError};
 pub(super) const MAX_TEXTURE_DIMENSION: u32 = 16384;
 pub(super) const TEXTURE_FALLBACK_KEY: &str = "textures:fallback";
 pub(super) const TEXTURE_PAYLOAD_KEY: &str = "textures:payload";
-pub(super) const FALLBACK_BYTES: u64 = 20;
+pub(super) const FALLBACK_BYTES: u64 = 24;
 
 pub(super) fn texture_memory_keys() -> [&'static str; 2] {
     [TEXTURE_FALLBACK_KEY, TEXTURE_PAYLOAD_KEY]
@@ -66,15 +66,17 @@ impl Default for ParsedSampler {
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct ParsedTextureSet {
-    pub images: [Option<ParsedTextureImage>; 5],
+    pub images: [Option<ParsedTextureImage>; SEMANTIC_FIELDS.len()],
     pub sampler: ParsedSampler,
+    pub samplers: [Option<ParsedSampler>; SEMANTIC_FIELDS.len()],
 }
 
 impl Default for ParsedTextureSet {
     fn default() -> Self {
         Self {
-            images: [None, None, None, None, None],
+            images: Default::default(),
             sampler: ParsedSampler::default(),
+            samplers: Default::default(),
         }
     }
 }
@@ -89,7 +91,15 @@ impl ParsedTextureSet {
                     1 => MATERIAL_FLAG_NORMAL_TEXTURE,
                     2 => MATERIAL_FLAG_METALLIC_ROUGHNESS_TEXTURE,
                     3 => MATERIAL_FLAG_OCCLUSION_TEXTURE,
-                    _ => MATERIAL_FLAG_EMISSIVE_TEXTURE,
+                    4 => MATERIAL_FLAG_EMISSIVE_TEXTURE,
+                    5 => forge3d_core::materials::MATERIAL_FLAG_CLEARCOAT_TEXTURE,
+                    6 => forge3d_core::materials::MATERIAL_FLAG_CLEARCOAT_ROUGHNESS_TEXTURE,
+                    7 => forge3d_core::materials::MATERIAL_FLAG_CLEARCOAT_NORMAL_TEXTURE,
+                    8 => forge3d_core::materials::MATERIAL_FLAG_SPECULAR_TEXTURE,
+                    9 => forge3d_core::materials::MATERIAL_FLAG_SPECULAR_COLOR_TEXTURE,
+                    10 => forge3d_core::materials::MATERIAL_FLAG_TRANSMISSION_TEXTURE,
+                    11..=18 => 1 << (22 + index - 11),
+                    _ => unreachable!("unknown material texture slot"),
                 };
             }
         }
@@ -112,12 +122,26 @@ pub(super) struct ParsedMaterials {
     pub texture_sets: BTreeMap<u32, ParsedTextureSet>,
 }
 
-const SEMANTIC_FIELDS: [(&str, &str); 5] = [
+const SEMANTIC_FIELDS: [(&str, &str); 19] = [
     ("baseColor", "base-color"),
     ("normal", "normal"),
     ("metallicRoughness", "metallic-roughness"),
     ("occlusion", "occlusion"),
     ("emissive", "emissive"),
+    ("clearcoat", "clearcoat"),
+    ("clearcoatRoughness", "clearcoat-roughness"),
+    ("clearcoatNormal", "clearcoat-normal"),
+    ("specular", "specular"),
+    ("specularColor", "specular-color"),
+    ("transmission", "transmission"),
+    ("sheenColor", "sheen-color"),
+    ("sheenRoughness", "sheen-roughness"),
+    ("iridescence", "iridescence"),
+    ("iridescenceThickness", "iridescence-thickness"),
+    ("anisotropy", "anisotropy"),
+    ("thickness", "thickness"),
+    ("diffuseRoughness", "diffuse-roughness"),
+    ("bump", "bump"),
 ];
 
 fn compressed_block_bytes(format: wgpu::TextureFormat) -> Option<u32> {
@@ -216,7 +240,7 @@ fn validate_image(
         )));
     }
     let srgb = format.is_srgb();
-    if semantic_index == 1 || semantic_index == 2 || semantic_index == 3 {
+    if !matches!(semantic_index, 0 | 4 | 9 | 11) {
         if raw.color_space != "linear" || srgb {
             return Err(invalid(format!(
                 "{field} requires linear colorSpace and a non-sRGB format for {semantic}"
@@ -344,6 +368,7 @@ fn validate_sampler(raw: RawSampler, field: &str) -> Result<ParsedSampler, WebEr
 }
 
 mod envelope;
+mod optical_maps;
 
 #[allow(dead_code)]
 fn texture_set_from_json(value: &serde_json::Value) -> Result<ParsedTextureSet, WebError> {
@@ -485,7 +510,11 @@ pub(super) fn materials_and_textures_from_js(value: &JsValue) -> Result<ParsedMa
 #[allow(dead_code)]
 pub(super) struct TextureResources {
     pub bind_group_layout: wgpu::BindGroupLayout,
+    pub scatter_bind_group_layout: wgpu::BindGroupLayout,
+    pub transmission_bind_group_layout: wgpu::BindGroupLayout,
     bind_groups: BTreeMap<u32, wgpu::BindGroup>,
+    scatter_bind_groups: BTreeMap<u32, wgpu::BindGroup>,
+    transmission_bind_groups: BTreeMap<u32, wgpu::BindGroup>,
     material_views: BTreeMap<u32, [wgpu::TextureView; 5]>,
     material_samplers: BTreeMap<u32, wgpu::Sampler>,
     _textures: Vec<wgpu::Texture>,
@@ -503,7 +532,7 @@ impl TextureResources {
     ) -> Result<Self, WebError> {
         let mut sets: BTreeMap<u32, ParsedTextureSet> = texture_sets.clone();
         sets.entry(0).or_default();
-        let payload_bytes: u64 = sets.values().map(|set| set.payload_bytes()).sum();
+        let payload_bytes: u64 = sets.values().map(|set| set.payload_bytes() + optical_maps::header_bytes(set)).sum();
         let total = FALLBACK_BYTES.saturating_add(payload_bytes);
         if !memory.fits_after_release(&texture_memory_keys(), total) {
             return Err(WebError::new(
@@ -511,6 +540,7 @@ impl TextureResources {
                 format!("material textures require {total} bytes beyond the memory budget"),
             ));
         }
+        let sampled = context.device.limits().max_sampled_textures_per_shader_stage;
         let features = context.device.features();
         let max_dimension = max_texture_dimension_2d.min(MAX_TEXTURE_DIMENSION);
         for (index, set) in &sets {
@@ -518,6 +548,7 @@ impl TextureResources {
                 let Some(image) = image else {
                     continue;
                 };
+                validate_scatter_map(*index, semantic_index, sampled)?;
                 let (field_name, _) = SEMANTIC_FIELDS[semantic_index];
                 if let Some(feature) = required_feature(image.format) {
                     if !features.contains(feature) {
@@ -546,6 +577,12 @@ impl TextureResources {
                     label: Some("forge3d-web-textures-bind-group-layout"),
                     entries: &texture_layout_entries(),
                 });
+        let scatter_bind_group_layout = context.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("forge3d-web-scatter-material-textures"), entries: &scatter_layout_entries(sampled, false),
+        });
+        let transmission_bind_group_layout = context.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("forge3d-web-transmission-material-textures"), entries: &scatter_layout_entries(sampled, true),
+        });
         let mut material_views = BTreeMap::new();
         let mut material_samplers = BTreeMap::new();
         let mut keep_textures = Vec::new();
@@ -603,9 +640,12 @@ impl TextureResources {
         }
 
         let mut bind_groups = BTreeMap::new();
+        let mut scatter_bind_groups = BTreeMap::new();
+        let mut transmission_bind_groups = BTreeMap::new();
+        let empty_maps = optical_maps::empty(&context.device);
         for (index, set) in &sets {
-            let mut views: Vec<Option<wgpu::TextureView>> = vec![None; 5];
-            for (semantic_index, image) in set.images.iter().enumerate() {
+            let mut views: Vec<Option<wgpu::TextureView>> = vec![None; SEMANTIC_FIELDS.len()];
+            for (semantic_index, image) in set.images.iter().take(11).enumerate() {
                 let Some(image) = image else {
                     continue;
                 };
@@ -655,17 +695,7 @@ impl TextureResources {
                     Some(texture.create_view(&wgpu::TextureViewDescriptor::default()));
                 keep_textures.push(texture);
             }
-            let sampler = context.device.create_sampler(&wgpu::SamplerDescriptor {
-                label: Some("forge3d-web-material-sampler"),
-                address_mode_u: set.sampler.address_mode_u,
-                address_mode_v: set.sampler.address_mode_v,
-                address_mode_w: wgpu::AddressMode::ClampToEdge,
-                mag_filter: set.sampler.mag_filter,
-                min_filter: set.sampler.min_filter,
-                mipmap_filter: set.sampler.mipmap_filter,
-                anisotropy_clamp: set.sampler.max_anisotropy,
-                ..wgpu::SamplerDescriptor::default()
-            });
+            let sampler = material_sampler(&context.device, set.sampler);
             keep_samplers.push(sampler);
             let sampler = keep_samplers.last().expect("sampler pushed");
             let entries = [
@@ -711,6 +741,33 @@ impl TextureResources {
                     layout: &bind_group_layout,
                     entries: &entries,
                 });
+            let samplers = set.samplers.map(|override_sampler| {
+                override_sampler.map_or_else(|| sampler.clone(), |settings| material_sampler(&context.device, settings))
+            });
+            let mut scatter_entries: Vec<_> = views.iter().zip(&samplers).take(scatter_map_count(sampled)).enumerate().flat_map(|(i, (view, sampler))| {
+                let fallback = match i { 5 | 6 | 8 | 9 => 0, 7 => 1, _ => i };
+                let binding = if i < 5 { i as u32 } else { i as u32 + 5 };
+                let sampling = if i < 5 { i as u32 + 5 } else { i as u32 + 10 };
+                [
+                    wgpu::BindGroupEntry { binding, resource: wgpu::BindingResource::TextureView(view.as_ref().unwrap_or(&fallback_views[fallback])) },
+                    wgpu::BindGroupEntry { binding: sampling, resource: wgpu::BindingResource::Sampler(sampler) },
+                ]
+            }).collect();
+            let optical_maps = optical_maps::upload(&context.device, set)?;
+            scatter_entries.push(wgpu::BindGroupEntry { binding: 22,
+                resource: optical_maps.as_ref().unwrap_or(&empty_maps).as_entire_binding() });
+            scatter_bind_groups.insert(*index, context.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("forge3d-web-scatter-material-textures"), layout: &scatter_bind_group_layout, entries: &scatter_entries,
+            }));
+            scatter_entries.extend([
+                wgpu::BindGroupEntry { binding: 20, resource: wgpu::BindingResource::TextureView(
+                    views[10].as_ref().unwrap_or(&fallback_views[0])) },
+                wgpu::BindGroupEntry { binding: 21, resource: wgpu::BindingResource::Sampler(&samplers[10]) },
+            ]);
+            transmission_bind_groups.insert(*index, context.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("forge3d-web-transmission-material-textures"),
+                layout: &transmission_bind_group_layout, entries: &scatter_entries,
+            }));
             material_views.insert(
                 *index,
                 std::array::from_fn(|i| views[i].as_ref().unwrap_or(&fallback_views[i]).clone()),
@@ -720,7 +777,11 @@ impl TextureResources {
         }
         Ok(Self {
             bind_group_layout,
+            scatter_bind_group_layout,
+            transmission_bind_group_layout,
             bind_groups,
+            scatter_bind_groups,
+            transmission_bind_groups,
             material_views,
             material_samplers,
             _textures: keep_textures,
@@ -753,6 +814,69 @@ impl TextureResources {
             .or_else(|| self.bind_groups.values().next())
             .expect("texture resources always contain a default bind group")
     }
+    pub(super) fn scatter_bind_group_for(&self, material_index: u32) -> &wgpu::BindGroup {
+        self.scatter_bind_groups.get(&material_index).unwrap_or(&self.scatter_bind_groups[&0])
+    }
+    pub(super) fn transmission_bind_group_for(&self, material_index: u32) -> &wgpu::BindGroup {
+        self.transmission_bind_groups.get(&material_index).unwrap_or(&self.transmission_bind_groups[&0])
+    }
+}
+
+fn material_sampler(device: &wgpu::Device, settings: ParsedSampler) -> wgpu::Sampler {
+    device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("forge3d-web-material-sampler"),
+        address_mode_u: settings.address_mode_u,
+        address_mode_v: settings.address_mode_v,
+        address_mode_w: wgpu::AddressMode::ClampToEdge,
+        mag_filter: settings.mag_filter,
+        min_filter: settings.min_filter,
+        mipmap_filter: settings.mipmap_filter,
+        anisotropy_clamp: settings.max_anisotropy,
+        ..wgpu::SamplerDescriptor::default()
+    })
+}
+
+// Group 0 + lighting + IBL/shadows reserve eight slots. Optical draws
+// trade one terrain slot for the transmission map. Keep both specular
+// channels together and reject authored maps before allocating resources.
+pub(super) const FULL_SCATTER_TEXTURES: u32 = 18;
+
+fn scatter_map_count(sampled: u32) -> usize {
+    if sampled < FULL_SCATTER_TEXTURES { 8 } else { 10 }
+}
+
+fn validate_scatter_map(material: u32, semantic: usize, sampled: u32) -> Result<(), WebError> {
+    if (scatter_map_count(sampled)..10).contains(&semantic) {
+        let field = SEMANTIC_FIELDS[semantic].0;
+        return Err(unsupported(format!(
+            "material {material} texture {field} requires maxSampledTexturesPerShaderStage >= {FULL_SCATTER_TEXTURES}, device has {sampled}"
+        )));
+    }
+    Ok(())
+}
+
+pub(super) fn scatter_layout_entries(
+    sampled: u32,
+    transmission: bool,
+) -> Vec<wgpu::BindGroupLayoutEntry> {
+    let mut entries = texture_layout_entries().to_vec();
+    let maps = scatter_map_count(sampled) as u32;
+    for binding in (6..10).chain(15..10 + maps) {
+        entries.push(wgpu::BindGroupLayoutEntry { binding, ..entries[5] });
+    }
+    for binding in 10..5 + maps {
+        entries.push(wgpu::BindGroupLayoutEntry { binding, ..entries[0] });
+    }
+    entries.push(wgpu::BindGroupLayoutEntry {
+        binding: 22, visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true },
+            has_dynamic_offset: false, min_binding_size: None }, count: None,
+    });
+    if transmission {
+        entries.push(wgpu::BindGroupLayoutEntry { binding: 20, ..entries[0] });
+        entries.push(wgpu::BindGroupLayoutEntry { binding: 21, ..entries[5] });
+    }
+    entries
 }
 
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]

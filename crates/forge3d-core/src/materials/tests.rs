@@ -12,11 +12,71 @@ fn material() -> Material {
         subsurface: 0.2,
         anisotropy: 0.25,
         flags: 0,
+        raster: MaterialRaster::default(),
     }
 }
 
 fn state() -> MaterialState {
     default_state()
+}
+
+#[test]
+fn specular_weight_scales_the_dielectric_lobe_and_keeps_the_metal_lobe() {
+    let mut material = material();
+    material.base_color = [0.0, 0.0, 0.0, 1.0];
+    let n = [0.0, 0.0, 1.0];
+    let evaluate = |material: &Material| evaluate_brdf(BrdfModel::CookTorranceGgx, material, n, n, n);
+    let full = evaluate(&material);
+    assert!(full[0] > 0.0);
+    material.raster.specular_factor = 0.5;
+    assert_eq!(material.pack().emission[3], 0.5);
+    assert_eq!(evaluate(&material), full.map(|channel| channel * 0.5));
+    material.raster.specular_factor = 0.0;
+    assert_eq!(evaluate(&material), [0.0; 3]);
+
+    material.metallic = 1.0;
+    material.base_color = [0.6, 0.3, 0.2, 1.0];
+    let metal = evaluate(&material);
+    material.raster.specular_factor = 1.0;
+    assert_eq!(evaluate(&material), metal);
+}
+
+#[test]
+fn specular_color_tints_dielectric_f0_and_clamps_before_weighting() {
+    let mut material = material();
+    material.base_color = [0.0, 0.0, 0.0, 1.0];
+    let n = [0.0, 0.0, 1.0];
+    let evaluate = |material: &Material| evaluate_brdf(BrdfModel::CookTorranceGgx, material, n, n, n);
+    let white = evaluate(&material);
+    material.raster.specular_color_factor = [1.0, 0.0, 0.0];
+    assert_eq!(material.pack().specular_color, [1.0, 0.0, 0.0, 0.0]);
+    assert_eq!(evaluate(&material), [white[0], 0.0, 0.0]);
+    material.raster.specular_color_factor = [25.0, 0.0, 0.0];
+    material.raster.specular_factor = 0.5;
+    let clamped = evaluate(&material);
+    material.raster.specular_color_factor[0] = 100.0;
+    assert_eq!(evaluate(&material), clamped);
+    material.raster.specular_color_factor[0] = -1.0;
+    assert!(material.validated().is_err());
+}
+
+#[test]
+fn thin_transmission_replaces_diffuse_light_and_retains_reflection() {
+    let mut material = material();
+    let n = [0.0, 0.0, 1.0];
+    let evaluate = |material: &Material| evaluate_brdf(BrdfModel::CookTorranceGgx, material, n, n, n);
+    let opaque = evaluate(&material);
+    material.raster.transmission_factor = 1.0;
+    let glass = evaluate(&material);
+    assert_eq!(material.pack().specular_color[3], 1.0);
+    assert!(glass[0] > 0.0 && glass[0] < opaque[0]);
+    material.base_color = [0.0, 0.0, 0.0, 1.0];
+    assert_eq!(evaluate(&material), glass);
+    material.metallic = 1.0;
+    material.base_color = [0.6, 0.3, 0.2, 1.0];
+    let metal = evaluate(&material);
+    material.raster.transmission_factor = 0.0;
+    assert_eq!(evaluate(&material), metal);
 }
 
 #[test]
@@ -45,7 +105,7 @@ fn brdf_model_discriminants_match_canonical_order() {
 
 #[test]
 fn packed_layout_matches_gpu_contract() {
-    assert_eq!(std::mem::size_of::<PackedMaterial>(), 64);
+    assert_eq!(std::mem::size_of::<PackedMaterial>(), PACKED_MATERIAL_BYTES);
     assert_eq!(std::mem::align_of::<PackedMaterial>(), 16);
     assert_eq!(std::mem::size_of::<MaterialUniform>(), 16);
     assert_eq!(std::mem::align_of::<MaterialUniform>(), 16);

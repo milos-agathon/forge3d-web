@@ -5,6 +5,7 @@ import type {
   MaterialCollectionSnapshot,
   MaterialInput,
   MaterialSnapshot,
+  MaterialSurfaceOptions,
   MaterialSlotSnapshot,
   TextureSetSnapshot,
 } from "./index.js";
@@ -14,8 +15,9 @@ import {
   textureSetsEqual,
 } from "./textures.js";
 
-export const MAX_MATERIALS = 256;
-export const PACKED_MATERIAL_BYTES = 64;
+const DEFAULT_MATERIALS = 256;
+export const MAX_MATERIALS = 1_048_576;
+export const PACKED_MATERIAL_BYTES = 208;
 export const MATERIAL_UNIFORM_BYTES = 16;
 export const DEFAULT_MATERIAL_SLOT = "default";
 
@@ -191,6 +193,7 @@ function cloneRoute(route: BrdfRoute): BrdfRoute {
 
 function cloneMaterial(material: MaterialSnapshot): MaterialSnapshot {
   return {
+    ...surfaceOptions(material),
     id: material.id,
     brdf: material.brdf,
     baseColor: [...material.baseColor],
@@ -203,6 +206,86 @@ function cloneMaterial(material: MaterialSnapshot): MaterialSnapshot {
     route: cloneRoute(material.route),
     textures: TextureSet.from(material.textures).snapshot(),
   };
+}
+
+function surfaceOptions(input: MaterialSurfaceOptions): MaterialSurfaceOptions {
+  const output: MaterialSurfaceOptions = {};
+  const invalid = (field: string) => new Forge3DError("INVALID_INPUT", `Invalid material.${field}`, { field: `material.${field}` });
+  if (input.alphaMode !== undefined) {
+    if (!["opaque", "mask", "blend"].includes(input.alphaMode)) throw invalid("alphaMode");
+    output.alphaMode = input.alphaMode;
+  }
+  if (input.alphaCutoff !== undefined) {
+    if (!Number.isFinite(input.alphaCutoff) || input.alphaCutoff < 0) {
+      throw new Forge3DError("INVALID_INPUT", "material.alphaCutoff must be finite and nonnegative", { field: "material.alphaCutoff" });
+    }
+    output.alphaCutoff = input.alphaCutoff;
+  }
+  if (input.occlusionStrength !== undefined) output.occlusionStrength = unitInterval(input.occlusionStrength, "material.occlusionStrength");
+  if (input.specularFactor !== undefined) output.specularFactor = unitInterval(input.specularFactor, "material.specularFactor");
+  if (input.ior !== undefined) {
+    if (input.ior < 1 || !Number.isFinite(Math.fround(input.ior))) {
+      throw new Forge3DError("INVALID_INPUT", "material.ior must be finite and at least 1", { field: "material.ior" });
+    }
+    output.ior = input.ior;
+  }
+  if (input.transmissionFactor !== undefined) output.transmissionFactor = unitInterval(input.transmissionFactor, "material.transmissionFactor");
+  for (const field of ["sheenRoughness", "iridescenceFactor", "diffuseRoughnessFactor"] as const) {
+    if (input[field] !== undefined) output[field] = unitInterval(input[field], "material." + field);
+  }
+  for (const field of ["iridescenceIor", "anisotropyRotation", "thicknessFactor", "attenuationDistance", "dispersion", "bumpScale"] as const) {
+    const value = input[field];
+    if (value === undefined) continue;
+    if (!Number.isFinite(Math.fround(value)) || (field !== "anisotropyRotation" && field !== "bumpScale" && value < 0) ||
+        (field === "iridescenceIor" && value < 1) || (field === "attenuationDistance" && value <= 0)) throw invalid(field);
+    output[field] = value;
+  }
+  if (input.iridescenceThicknessRange !== undefined) {
+    const range = input.iridescenceThicknessRange;
+    if (!Array.isArray(range) || range.length !== 2 || !range.every(v => Number.isFinite(Math.fround(v)) && v >= 0) ||
+        range[0] > range[1]) throw invalid("iridescenceThicknessRange");
+    output.iridescenceThicknessRange = [...range];
+  }
+  if (input.clearcoatRoughness !== undefined) output.clearcoatRoughness = unitInterval(input.clearcoatRoughness, "material.clearcoatRoughness");
+  if (input.clearcoatNormalScale !== undefined) {
+    if (!Number.isFinite(input.clearcoatNormalScale)) {
+      throw new Forge3DError("INVALID_INPUT", "material.clearcoatNormalScale must be finite", { field: "material.clearcoatNormalScale" });
+    }
+    output.clearcoatNormalScale = input.clearcoatNormalScale;
+  }
+  if (input.environmentModel !== undefined) {
+    if (input.environmentModel !== "three-physical") throw invalid("environmentModel");
+    output.environmentModel = input.environmentModel;
+  }
+  if (input.displayToneMapping !== undefined) {
+    if (input.displayToneMapping !== "aces") {
+      throw new Forge3DError("INVALID_INPUT", "material.displayToneMapping must be aces", { field: "material.displayToneMapping" });
+    }
+    output.displayToneMapping = input.displayToneMapping;
+  }
+  for (const field of ["doubleSided", "unlit", "environmentLighting"] as const) {
+    if (input[field] === undefined) continue;
+    if (typeof input[field] !== "boolean") throw invalid(field);
+    output[field] = input[field];
+  }
+  for (const field of ["emissive", "specularColorFactor", "sheenColorFactor", "attenuationColor", "volumeScale"] as const) {
+    const value = input[field];
+    if (value === undefined) continue;
+    if (!Array.isArray(value) || value.length !== 3 ||
+        value.some(component => !Number.isFinite(component) || component < 0)) throw invalid(field);
+    if ((field === "sheenColorFactor" || field === "attenuationColor") && value.some(component => component > 1)) throw invalid(field);
+    output[field] = [...value];
+  }
+  if (input.normalScale !== undefined) {
+    if (!Array.isArray(input.normalScale) || input.normalScale.length !== 2 ||
+        !input.normalScale.every(Number.isFinite)) throw invalid("normalScale");
+    output.normalScale = [...input.normalScale];
+  }
+  if (input.coverageColor !== undefined) {
+    if (input.coverageColor !== "red" && input.coverageColor !== "black") throw invalid("coverageColor");
+    output.coverageColor = input.coverageColor;
+  }
+  return output;
 }
 
 function unitInterval(value: number, field: string): number {
@@ -251,6 +334,7 @@ function normalizeBaseColor(
 function normalizeMaterialInput(material: MaterialInput): MaterialSnapshot {
   const route = resolveBrdfModel(material.brdf ?? "cooktorrance-ggx");
   return {
+    ...surfaceOptions(material),
     id: normalizeMaterialId(material.id),
     brdf: route.model,
     baseColor: normalizeBaseColor(material.baseColor),
@@ -392,6 +476,7 @@ function normalizeSnapshotMaterial(material: MaterialSnapshot): MaterialSnapshot
     );
   }
   return {
+    ...surfaceOptions(material),
     id: normalizeMaterialId(material.id),
     brdf: route.model,
     baseColor: normalizeBaseColor(material.baseColor),
@@ -452,7 +537,7 @@ export class MaterialCollection {
   #nextIndex = 1;
   readonly #slots = new Map<string, StoredSlot>();
 
-  constructor(maxMaterials: number = MAX_MATERIALS) {
+  constructor(maxMaterials: number = DEFAULT_MATERIALS) {
     if (
       !Number.isSafeInteger(maxMaterials) ||
       maxMaterials < 1 ||
@@ -460,7 +545,7 @@ export class MaterialCollection {
     ) {
       throw new Forge3DError(
         "INVALID_INPUT",
-        "materials.maxMaterials must be an integer between 1 and 256",
+        `materials.maxMaterials must be an integer between 1 and ${MAX_MATERIALS}`,
         { field: "materials.maxMaterials" },
       );
     }
@@ -485,7 +570,7 @@ export class MaterialCollection {
     ) {
       throw new Forge3DError(
         "INVALID_INPUT",
-        "materials.maxMaterials must be an integer between 1 and 256",
+        `materials.maxMaterials must be an integer between 1 and ${MAX_MATERIALS}`,
         { field: "materials.maxMaterials" },
       );
     }
@@ -556,8 +641,7 @@ export class MaterialCollection {
         "materials must include a default slot at index 0",
       );
     }
-    collection.#nextIndex =
-      Math.max(0, ...snapshot.materials.map((entry) => entry.index)) + 1;
+    collection.#nextIndex = snapshot.materials.reduce((max, entry) => Math.max(max, entry.index + 1), 1);
     collection.#revision = snapshot.revision;
     return collection;
   }
@@ -593,15 +677,14 @@ export class MaterialCollection {
         );
       }
       // Reuse a vacant GPU slot once the monotonic allocator reaches its limit.
-      const used = new Set([...this.#slots.values()].map((entry) => entry.index));
-      if (this.#nextIndex >= this.#maxMaterials || used.has(this.#nextIndex)) {
-        this.#nextIndex = Array.from({ length: this.#maxMaterials }, (_, i) => i).find((i) => !used.has(i))!;
+      if (this.#nextIndex >= this.#maxMaterials) {
+        const used = new Set([...this.#slots.values()].map(entry => entry.index));
+        let vacant = 0;
+        while (used.has(vacant)) vacant++;
+        this.#slots.set(slot, { index: vacant, material: normalized });
+      } else {
+        this.#slots.set(slot, { index: this.#nextIndex++, material: normalized });
       }
-      this.#slots.set(slot, {
-        index: this.#nextIndex,
-        material: normalized,
-      });
-      this.#nextIndex += 1;
     } else {
       this.#slots.set(slot, { index: existing.index, material: normalized });
     }
@@ -623,7 +706,7 @@ export class MaterialCollection {
     const defaultSlot = this.#slots.get(DEFAULT_MATERIAL_SLOT)!;
     const changed =
       this.#slots.size > 1 ||
-      !materialsEqual(defaultSlot.material, defaultMaterial());
+      !materialsEqual(defaultSlot.material, defaultMaterial()) || Object.keys(surfaceOptions(defaultSlot.material)).length > 0;
     if (!changed) {
       return;
     }

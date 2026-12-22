@@ -3,7 +3,7 @@ export type PostFxKind = "ssao" | "gtao" | "ssgi" | "ssr" | "bloom" | "dof" | "m
 export type PostFxDebugView = "none" | "color" | "depth" | "normal" | "albedo" | "motion" | "hzb" | "effect";
 export type PostFxHistoryReason = "first-frame" | "explicit" | "resize" | "camera-cut" | "scene" | "settings" | "device-loss";
 export type PostFxQuality = "low" | "medium" | "high" | "ultra";
-export type PostFxTonemapOperator = "none" | "reinhard" | "reinhard-extended" | "aces" | "uncharted2" | "exposure" | "display";
+export type PostFxTonemapOperator = "none" | "reinhard" | "reinhard-extended" | "aces" | "uncharted2" | "exposure" | "display" | "aces-fitted";
 export interface ColorLutInput { size: number; data: readonly number[] | Float32Array; }
 export interface PostFxBase { id?: string; enabled?: boolean; }
 export type PostFxInput = PostFxBase & (

@@ -52,6 +52,7 @@ pub struct WebError {
     code: Forge3DErrorCode,
     message: String,
     details: JsValue,
+    pub(crate) reason: Option<&'static str>,
 }
 
 impl std::fmt::Debug for WebError {
@@ -69,6 +70,7 @@ impl WebError {
         Self {
             code,
             message: message.into(),
+            reason: None,
             details: JsValue::UNDEFINED,
         }
     }
@@ -81,8 +83,14 @@ impl WebError {
         Self {
             code,
             message: message.into(),
+            reason: None,
             details,
         }
+    }
+
+    pub(crate) fn with_reason(mut self, reason: &'static str) -> Self {
+        self.reason = Some(reason);
+        self
     }
 
     pub fn code(&self) -> Forge3DErrorCode {
@@ -142,7 +150,11 @@ pub fn to_js_error(error: WebError) -> JsValue {
 
     set_property(&value, "name", &JsValue::from_str("Forge3DError"));
     set_property(&value, "code", &JsValue::from_str(error.code().as_str()));
-    if !error.details().is_undefined() {
+    if let Some(reason) = error.reason {
+        let details = js_sys::Object::new();
+        set_property(&details, "reason", &JsValue::from_str(reason));
+        set_property(&value, "details", &details);
+    } else if !error.details().is_undefined() {
         set_property(&value, "details", error.details());
     }
 

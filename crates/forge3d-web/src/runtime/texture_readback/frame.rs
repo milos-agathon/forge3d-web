@@ -16,6 +16,7 @@ pub(super) async fn read_frame_runtime(
     with_coverage: bool,
 ) -> Result<FrameReadback, WebError> {
     crate::runtime::frame::prepare(runtime)?;
+    runtime.object_pipelines.prepare(runtime)?.require()?;
     let context = runtime.context.clone().ok_or_else(|| {
         WebError::new(
             Forge3DErrorCode::RuntimeDisposed,
@@ -152,7 +153,7 @@ async fn capture_frame_rgba(
         context,
         encoder,
         crate::runtime::frame::Mode::Readback,
-    );
+    )?;
     if let Some(error) = validation_scope.pop().await {
         return Err(WebError::new(
             Forge3DErrorCode::InternalError,

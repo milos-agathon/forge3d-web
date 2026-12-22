@@ -86,7 +86,7 @@
       "provenance": [
         "crates/forge3d-web/package-lock.json",
         "crates/forge3d-web/scripts/generate-codec-catalog.mjs",
-        "git:006f02ad193a85917ef92e72d4713cfc5b186263:crates/forge3d-web/assets/basis/basis_transcoder.csp.js"
+        "git:7620347b9713b0cf05d50f81623147a6116928aa:crates/forge3d-web/assets/basis/basis_transcoder.csp.js"
       ]
     },
     {
@@ -1304,6 +1304,35 @@
       ]
     },
     {
+      "path": "crates/forge3d-web/assets/three/LICENSE",
+      "sha256": "8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc",
+      "bytes": 1081,
+      "hashMode": "utf8-lf",
+      "role": "browser-runtime-or-example-input",
+      "origin": "browser-owned-see-provenance",
+      "derivation": {
+        "kind": "authored-contract-input",
+        "inputs": [
+          {
+            "path": "crates/forge3d-web/types/index.d.ts",
+            "sha256": "7a9f6829ab015c90f9ff816e91c384b70d5ee67e5d95af2a4f6dc645e7656195",
+            "hashMode": "utf8-lf"
+          },
+          {
+            "path": "docs/parity/forge3d-composite-baseline.json",
+            "sha256": "a5244197e423db58f07fc9577b9d64b4cdc064d217818700dae59591d7e8c2eb",
+            "hashMode": "utf8-lf"
+          }
+        ],
+        "recipe": "Hand-authored typed fixture for assets/three/LICENSE; LICENSE is not presented as a native-derived oracle. Native behavior is established by the owning capability tests and source references, not this file's Git ancestry."
+      },
+      "provenance": [
+        "crates/forge3d-web/types/index.d.ts",
+        "docs/parity/forge3d-composite-baseline.json",
+        "git:52935dee47a2161c6afa093101cc02202a09fbd4:crates/forge3d-web/assets/three/LICENSE"
+      ]
+    },
+    {
       "path": "crates/forge3d-web/assets/w12/luxembourg-rail.json",
       "sha256": "5a722762cdf161c98f1f8c012356556a737ae38032ee7d4764c33e0ddad4e1e0",
       "bytes": 759988,
@@ -1353,7 +1382,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/examples/cartography.html",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/examples/cartography.html.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/examples/cartography.html.txt"
       ]
     },
     {
@@ -1378,7 +1407,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/examples/codecs.html",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/examples/codecs.html.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/examples/codecs.html.txt"
       ]
     },
     {
@@ -1403,7 +1432,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/examples/crs-datasets.html",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/examples/crs-datasets.html.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/examples/crs-datasets.html.txt"
       ]
     },
     {
@@ -1428,7 +1457,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/examples/mapscene.html",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/examples/mapscene.html.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/examples/mapscene.html.txt"
       ]
     },
     {
@@ -1453,7 +1482,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/examples/mesh-buildings.html",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/examples/mesh-buildings.html.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/examples/mesh-buildings.html.txt"
       ]
     },
     {
@@ -1478,7 +1507,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/examples/pointcloud-tiles.html",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/examples/pointcloud-tiles.html.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/examples/pointcloud-tiles.html.txt"
       ]
     },
     {
@@ -1503,7 +1532,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/examples/style-bundle.html",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/examples/style-bundle.html.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/examples/style-bundle.html.txt"
       ]
     },
     {
@@ -1528,7 +1557,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/examples/test-clear.html",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/examples/test-clear.html.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/examples/test-clear.html.txt"
       ]
     },
     {
@@ -1553,7 +1582,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/examples/test-w02-runtime.html",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/examples/test-w02-runtime.html.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/examples/test-w02-runtime.html.txt"
       ]
     },
     {
@@ -1578,7 +1607,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/examples/test-w03-terrain.html",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/examples/test-w03-terrain.html.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/examples/test-w03-terrain.html.txt"
       ]
     },
     {
@@ -1603,7 +1632,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/examples/test-w04-materials.html",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/examples/test-w04-materials.html.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/examples/test-w04-materials.html.txt"
       ]
     },
     {
@@ -1628,7 +1657,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/examples/test-w05-camera.html",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/examples/test-w05-camera.html.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/examples/test-w05-camera.html.txt"
       ]
     },
     {
@@ -1653,7 +1682,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/examples/test-w06-capture.html",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/examples/test-w06-capture.html.txt"
+        "git:988036ec0e9143efa76f8de468226668dcd3282c:crates/forge3d-web/docs/evidence-sources/examples/test-w06-capture.html.txt"
       ]
     },
     {
@@ -1678,7 +1707,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/examples/test-w07-materials.html",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/examples/test-w07-materials.html.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/examples/test-w07-materials.html.txt"
       ]
     },
     {
@@ -1703,13 +1732,13 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/examples/test-w08-terrain.html",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/examples/test-w08-terrain.html.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/examples/test-w08-terrain.html.txt"
       ]
     },
     {
       "path": "crates/forge3d-web/docs/evidence-sources/examples/test-w09.html.txt",
-      "sha256": "5b740fb4c7be155598193dc04dde688e96c1b89ee7cc3180b446834199f88981",
-      "bytes": 24440,
+      "sha256": "142f9af431c03c133385b6d5420d6bef01cfb7ed253641f21672e840e2b00963",
+      "bytes": 24949,
       "hashMode": "utf8-lf",
       "role": "evidence-source-snapshot",
       "origin": "browser-owned-see-provenance",
@@ -1719,7 +1748,7 @@
         "inputs": [
           {
             "path": "crates/forge3d-web/examples/test-w09.html",
-            "sha256": "5b740fb4c7be155598193dc04dde688e96c1b89ee7cc3180b446834199f88981",
+            "sha256": "142f9af431c03c133385b6d5420d6bef01cfb7ed253641f21672e840e2b00963",
             "hashMode": "utf8-lf"
           }
         ],
@@ -1728,7 +1757,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/examples/test-w09.html",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/examples/test-w09.html.txt"
+        "git:403e72b258f37ac1c71bd52cb5f89e6f3c6c18a7:crates/forge3d-web/docs/evidence-sources/examples/test-w09.html.txt"
       ]
     },
     {
@@ -1753,13 +1782,13 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/examples/test-w10.html",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/examples/test-w10.html.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/examples/test-w10.html.txt"
       ]
     },
     {
       "path": "crates/forge3d-web/docs/evidence-sources/examples/test-w11-postfx.html.txt",
-      "sha256": "19b6cb08758b3bf13a5a9b6385b56bf61b3c13ee0b72099b0c7186a2d31d6c13",
-      "bytes": 13737,
+      "sha256": "002d49290b5becd92ab5a67feff3cc6fc6685f5c4762efdcf0aad511b823e473",
+      "bytes": 13804,
       "hashMode": "utf8-lf",
       "role": "evidence-source-snapshot",
       "origin": "browser-owned-see-provenance",
@@ -1769,7 +1798,7 @@
         "inputs": [
           {
             "path": "crates/forge3d-web/examples/test-w11-postfx.html",
-            "sha256": "19b6cb08758b3bf13a5a9b6385b56bf61b3c13ee0b72099b0c7186a2d31d6c13",
+            "sha256": "002d49290b5becd92ab5a67feff3cc6fc6685f5c4762efdcf0aad511b823e473",
             "hashMode": "utf8-lf"
           }
         ],
@@ -1778,7 +1807,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/examples/test-w11-postfx.html",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/examples/test-w11-postfx.html.txt"
+        "git:403e72b258f37ac1c71bd52cb5f89e6f3c6c18a7:crates/forge3d-web/docs/evidence-sources/examples/test-w11-postfx.html.txt"
       ]
     },
     {
@@ -1803,7 +1832,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/examples/test-w13-labels.html",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/examples/test-w13-labels.html.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/examples/test-w13-labels.html.txt"
       ]
     },
     {
@@ -1828,7 +1857,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/examples/tracing.html",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/examples/tracing.html.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/examples/tracing.html.txt"
       ]
     },
     {
@@ -1853,7 +1882,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/examples/utilities.html",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/examples/utilities.html.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/examples/utilities.html.txt"
       ]
     },
     {
@@ -1878,12 +1907,12 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/examples/vector-picking.html",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/examples/vector-picking.html.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/examples/vector-picking.html.txt"
       ]
     },
     {
       "path": "crates/forge3d-web/docs/evidence-sources/provenance.json",
-      "sha256": "8fc59609b53ac5eab95f52772815f9f8403e51d5af93cae200fe6ac99e160f33",
+      "sha256": "b542fbd4552a018bf9aa183a44cad2f0452c632d3092f842db496454efda5115",
       "bytes": 27133,
       "hashMode": "utf8-lf",
       "role": "evidence-source-snapshot",
@@ -1907,7 +1936,7 @@
       "provenance": [
         "scripts/w23-coverage.mjs",
         "scripts/w23-catalog.mjs",
-        "git:d6459a26f04c637909360a0351c7ed98d6e0b84a:crates/forge3d-web/docs/evidence-sources/provenance.json"
+        "git:403e72b258f37ac1c71bd52cb5f89e6f3c6c18a7:crates/forge3d-web/docs/evidence-sources/provenance.json"
       ]
     },
     {
@@ -1932,7 +1961,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/scripts/capture-w23-dem-inputs.py",
-        "git:391c84362ecfc8f54588f45dd38aad8e2f0fc184:crates/forge3d-web/docs/evidence-sources/scripts/capture-w23-dem-inputs.py.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/scripts/capture-w23-dem-inputs.py.txt"
       ]
     },
     {
@@ -1957,7 +1986,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/scripts/generate-w05-camera-fixture.py",
-        "git:391c84362ecfc8f54588f45dd38aad8e2f0fc184:crates/forge3d-web/docs/evidence-sources/scripts/generate-w05-camera-fixture.py.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/scripts/generate-w05-camera-fixture.py.txt"
       ]
     },
     {
@@ -1982,7 +2011,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/scripts/generate-w06-aov-fixture.py",
-        "git:391c84362ecfc8f54588f45dd38aad8e2f0fc184:crates/forge3d-web/docs/evidence-sources/scripts/generate-w06-aov-fixture.py.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/scripts/generate-w06-aov-fixture.py.txt"
       ]
     },
     {
@@ -2007,7 +2036,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/scripts/generate-w23-application-fixtures.py",
-        "git:500f927931c2db85fc845b29145422d50a67f4df:crates/forge3d-web/docs/evidence-sources/scripts/generate-w23-application-fixtures.py.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/scripts/generate-w23-application-fixtures.py.txt"
       ]
     },
     {
@@ -2032,7 +2061,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/scripts/generate-w23-goldens.py",
-        "git:391c84362ecfc8f54588f45dd38aad8e2f0fc184:crates/forge3d-web/docs/evidence-sources/scripts/generate-w23-goldens.py.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/scripts/generate-w23-goldens.py.txt"
       ]
     },
     {
@@ -2057,7 +2086,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/scripts/w23_regional_fixtures.py",
-        "git:675c8c590fd3da86b9c8e35075b7821ae76fb9e6:crates/forge3d-web/docs/evidence-sources/scripts/w23_regional_fixtures.py.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/scripts/w23_regional_fixtures.py.txt"
       ]
     },
     {
@@ -2082,7 +2111,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/browser/w23-stage-observer.ts",
-        "git:cc05226a05bb4e5da18bcc66503e4fa13e5e71b5:crates/forge3d-web/docs/evidence-sources/tests/browser/w23-stage-observer.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/browser/w23-stage-observer.ts.txt"
       ]
     },
     {
@@ -2107,7 +2136,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/parity/w23-application-analysis.test.mjs",
-        "git:391c84362ecfc8f54588f45dd38aad8e2f0fc184:crates/forge3d-web/docs/evidence-sources/tests/parity/w23-application-analysis.test.mjs.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/parity/w23-application-analysis.test.mjs.txt"
       ]
     },
     {
@@ -2132,7 +2161,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/parity/w23-public-contracts.test.mjs",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/parity/w23-public-contracts.test.mjs.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/parity/w23-public-contracts.test.mjs.txt"
       ]
     },
     {
@@ -2157,7 +2186,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/parity/w23-review-regressions.test.mjs",
-        "git:391c84362ecfc8f54588f45dd38aad8e2f0fc184:crates/forge3d-web/docs/evidence-sources/tests/parity/w23-review-regressions.test.mjs.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/parity/w23-review-regressions.test.mjs.txt"
       ]
     },
     {
@@ -2182,7 +2211,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/device_loss.spec.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/playwright/device_loss.spec.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/playwright/device_loss.spec.ts.txt"
       ]
     },
     {
@@ -2207,7 +2236,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w02_runtime.spec.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/playwright/w02_runtime.spec.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/playwright/w02_runtime.spec.ts.txt"
       ]
     },
     {
@@ -2232,7 +2261,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w03_terrain.spec.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/playwright/w03_terrain.spec.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/playwright/w03_terrain.spec.ts.txt"
       ]
     },
     {
@@ -2257,7 +2286,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w04_materials.spec.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/playwright/w04_materials.spec.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/playwright/w04_materials.spec.ts.txt"
       ]
     },
     {
@@ -2282,7 +2311,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w04_shadows.spec.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/playwright/w04_shadows.spec.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/playwright/w04_shadows.spec.ts.txt"
       ]
     },
     {
@@ -2307,13 +2336,13 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w05_camera.spec.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/playwright/w05_camera.spec.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/playwright/w05_camera.spec.ts.txt"
       ]
     },
     {
       "path": "crates/forge3d-web/docs/evidence-sources/tests/playwright/w06_capture.spec.ts.txt",
-      "sha256": "01c6a2bc703dcd1e6f93a3b4b262397e8d2928ccbb82bc0d13ae871dc215ac2b",
-      "bytes": 18181,
+      "sha256": "a31a99ac43e65bd3a0a6c0c14902073419e1b36d7f682efeb039ed6093a85687",
+      "bytes": 19213,
       "hashMode": "utf8-lf",
       "role": "evidence-source-snapshot",
       "origin": "browser-owned-see-provenance",
@@ -2323,7 +2352,7 @@
         "inputs": [
           {
             "path": "crates/forge3d-web/tests/playwright/w06_capture.spec.ts",
-            "sha256": "01c6a2bc703dcd1e6f93a3b4b262397e8d2928ccbb82bc0d13ae871dc215ac2b",
+            "sha256": "a31a99ac43e65bd3a0a6c0c14902073419e1b36d7f682efeb039ed6093a85687",
             "hashMode": "utf8-lf"
           }
         ],
@@ -2332,7 +2361,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w06_capture.spec.ts",
-        "git:95263f1c12ba64ef879aab73a4a4337521c35c4e:crates/forge3d-web/docs/evidence-sources/tests/playwright/w06_capture.spec.ts.txt"
+        "git:403e72b258f37ac1c71bd52cb5f89e6f3c6c18a7:crates/forge3d-web/docs/evidence-sources/tests/playwright/w06_capture.spec.ts.txt"
       ]
     },
     {
@@ -2357,7 +2386,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w07_materials.spec.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/playwright/w07_materials.spec.ts.txt"
+        "git:95a4a04bac63c200e8d7210136308c964730c9fc:crates/forge3d-web/docs/evidence-sources/tests/playwright/w07_materials.spec.ts.txt"
       ]
     },
     {
@@ -2382,7 +2411,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w08_cog.spec.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/playwright/w08_cog.spec.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/playwright/w08_cog.spec.ts.txt"
       ]
     },
     {
@@ -2407,7 +2436,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w08_terrain.spec.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/playwright/w08_terrain.spec.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/playwright/w08_terrain.spec.ts.txt"
       ]
     },
     {
@@ -2432,7 +2461,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w08_vt.spec.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/playwright/w08_vt.spec.ts.txt"
+        "git:5eef8be97cbad5583aa110879935ff4c028f5453:crates/forge3d-web/docs/evidence-sources/tests/playwright/w08_vt.spec.ts.txt"
       ]
     },
     {
@@ -2457,7 +2486,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w09_scatter_probes.spec.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/playwright/w09_scatter_probes.spec.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/playwright/w09_scatter_probes.spec.ts.txt"
       ]
     },
     {
@@ -2482,7 +2511,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w10_environment.spec.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/playwright/w10_environment.spec.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/playwright/w10_environment.spec.ts.txt"
       ]
     },
     {
@@ -2507,7 +2536,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w10_native.spec.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/playwright/w10_native.spec.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/playwright/w10_native.spec.ts.txt"
       ]
     },
     {
@@ -2532,7 +2561,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w11_postfx.spec.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/playwright/w11_postfx.spec.ts.txt"
+        "git:196672597fb6fa05d34c4db3d4b1443fc0f34a54:crates/forge3d-web/docs/evidence-sources/tests/playwright/w11_postfx.spec.ts.txt"
       ]
     },
     {
@@ -2557,7 +2586,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w12_vector.spec.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/playwright/w12_vector.spec.ts.txt"
+        "git:5eef8be97cbad5583aa110879935ff4c028f5453:crates/forge3d-web/docs/evidence-sources/tests/playwright/w12_vector.spec.ts.txt"
       ]
     },
     {
@@ -2582,7 +2611,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w13_labels.spec.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/playwright/w13_labels.spec.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/playwright/w13_labels.spec.ts.txt"
       ]
     },
     {
@@ -2607,7 +2636,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w14_foundation.spec.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/playwright/w14_foundation.spec.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/playwright/w14_foundation.spec.ts.txt"
       ]
     },
     {
@@ -2632,7 +2661,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w15_geometry.spec.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/playwright/w15_geometry.spec.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/playwright/w15_geometry.spec.ts.txt"
       ]
     },
     {
@@ -2657,7 +2686,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w16_pointcloud.spec.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/playwright/w16_pointcloud.spec.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/playwright/w16_pointcloud.spec.ts.txt"
       ]
     },
     {
@@ -2682,13 +2711,13 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w17_tracing.spec.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/playwright/w17_tracing.spec.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/playwright/w17_tracing.spec.ts.txt"
       ]
     },
     {
       "path": "crates/forge3d-web/docs/evidence-sources/tests/playwright/w18_mapscene.spec.ts.txt",
-      "sha256": "9aafa267df2daeecfbff69e7ea4beeb55b3c71fa07c25f4a1751ab3a06af23ba",
-      "bytes": 50470,
+      "sha256": "84fe44c3807995cdd02708dad29d689eacb49f203f31a1302848998a9c8c2c02",
+      "bytes": 51073,
       "hashMode": "utf8-lf",
       "role": "evidence-source-snapshot",
       "origin": "browser-owned-see-provenance",
@@ -2698,7 +2727,7 @@
         "inputs": [
           {
             "path": "crates/forge3d-web/tests/playwright/w18_mapscene.spec.ts",
-            "sha256": "9aafa267df2daeecfbff69e7ea4beeb55b3c71fa07c25f4a1751ab3a06af23ba",
+            "sha256": "84fe44c3807995cdd02708dad29d689eacb49f203f31a1302848998a9c8c2c02",
             "hashMode": "utf8-lf"
           }
         ],
@@ -2707,7 +2736,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w18_mapscene.spec.ts",
-        "git:bed243092b2c9407dec91d36fd2525b20332b32c:crates/forge3d-web/docs/evidence-sources/tests/playwright/w18_mapscene.spec.ts.txt"
+        "git:7e09c58053e21e5883b999b21374cd0e874a2068:crates/forge3d-web/docs/evidence-sources/tests/playwright/w18_mapscene.spec.ts.txt"
       ]
     },
     {
@@ -2732,7 +2761,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w19_style_bundle.spec.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/playwright/w19_style_bundle.spec.ts.txt"
+        "git:e417aad4fb78d1c5613a79220096cb0ef67dd369:crates/forge3d-web/docs/evidence-sources/tests/playwright/w19_style_bundle.spec.ts.txt"
       ]
     },
     {
@@ -2757,7 +2786,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w20_cartography.spec.ts",
-        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/playwright/w20_cartography.spec.ts.txt"
+        "git:5fa197b98733662a8f317bca3499c7998fa83abe:crates/forge3d-web/docs/evidence-sources/tests/playwright/w20_cartography.spec.ts.txt"
       ]
     },
     {
@@ -2782,7 +2811,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w21_utilities.spec.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/playwright/w21_utilities.spec.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/playwright/w21_utilities.spec.ts.txt"
       ]
     },
     {
@@ -2807,7 +2836,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w22_codecs.spec.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/playwright/w22_codecs.spec.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/playwright/w22_codecs.spec.ts.txt"
       ]
     },
     {
@@ -2832,7 +2861,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/w23_migration.spec.ts",
-        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/playwright/w23_migration.spec.ts.txt"
+        "git:5fa197b98733662a8f317bca3499c7998fa83abe:crates/forge3d-web/docs/evidence-sources/tests/playwright/w23_migration.spec.ts.txt"
       ]
     },
     {
@@ -2857,7 +2886,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/playwright/webgpu_diagnostics.spec.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/playwright/webgpu_diagnostics.spec.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/playwright/webgpu_diagnostics.spec.ts.txt"
       ]
     },
     {
@@ -2882,7 +2911,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/browser-resources.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/browser-resources.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/browser-resources.test.ts.txt"
       ]
     },
     {
@@ -2907,7 +2936,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/camera-animation.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/camera-animation.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/camera-animation.test.ts.txt"
       ]
     },
     {
@@ -2932,7 +2961,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/camera-rigs.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/camera-rigs.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/camera-rigs.test.ts.txt"
       ]
     },
     {
@@ -2957,7 +2986,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/camera.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/camera.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/camera.test.ts.txt"
       ]
     },
     {
@@ -2982,7 +3011,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/cog.test.ts",
-        "git:43670f896ca92244e05cfcab261fcaa679886ad3:crates/forge3d-web/docs/evidence-sources/tests/unit/cog.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/cog.test.ts.txt"
       ]
     },
     {
@@ -3007,7 +3036,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/environment.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/environment.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/environment.test.ts.txt"
       ]
     },
     {
@@ -3032,7 +3061,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/ibl.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/ibl.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/ibl.test.ts.txt"
       ]
     },
     {
@@ -3057,7 +3086,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/label-contract-record.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/label-contract-record.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/label-contract-record.test.ts.txt"
       ]
     },
     {
@@ -3082,7 +3111,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/label-workflows.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/label-workflows.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/label-workflows.test.ts.txt"
       ]
     },
     {
@@ -3107,7 +3136,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/labels.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/labels.test.ts.txt"
+        "git:67a7f9a77ef5c4aa1766d75aaf0e1a75eb37a4b4:crates/forge3d-web/docs/evidence-sources/tests/unit/labels.test.ts.txt"
       ]
     },
     {
@@ -3132,13 +3161,13 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/lighting.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/lighting.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/lighting.test.ts.txt"
       ]
     },
     {
       "path": "crates/forge3d-web/docs/evidence-sources/tests/unit/materials.test.ts.txt",
-      "sha256": "072503b7ed499d2b5c73c73263aecdbf02229607cbd7c8301599a71cd63b395d",
-      "bytes": 14443,
+      "sha256": "9d6e4f4a312520dfd7f6e34148c630f89e9170c5bc2f453d3beef62c1de6e7eb",
+      "bytes": 14452,
       "hashMode": "utf8-lf",
       "role": "evidence-source-snapshot",
       "origin": "browser-owned-see-provenance",
@@ -3148,7 +3177,7 @@
         "inputs": [
           {
             "path": "crates/forge3d-web/tests/unit/materials.test.ts",
-            "sha256": "072503b7ed499d2b5c73c73263aecdbf02229607cbd7c8301599a71cd63b395d",
+            "sha256": "9d6e4f4a312520dfd7f6e34148c630f89e9170c5bc2f453d3beef62c1de6e7eb",
             "hashMode": "utf8-lf"
           }
         ],
@@ -3157,7 +3186,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/materials.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/materials.test.ts.txt"
+        "git:06255cf9e5e691a7caac4f93ff0884c4446eb127:crates/forge3d-web/docs/evidence-sources/tests/unit/materials.test.ts.txt"
       ]
     },
     {
@@ -3182,7 +3211,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/postfx.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/postfx.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/postfx.test.ts.txt"
       ]
     },
     {
@@ -3207,13 +3236,13 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/renderer-config.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/renderer-config.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/renderer-config.test.ts.txt"
       ]
     },
     {
       "path": "crates/forge3d-web/docs/evidence-sources/tests/unit/scene.test.ts.txt",
-      "sha256": "fad66b1cbe592cee538d73322ff34021b0b54262ba44c6d245c9edecf794dade",
-      "bytes": 31239,
+      "sha256": "6f31ce914533210a44c245dc34eef7346d5f02c200e92132ef1e9736f08048a0",
+      "bytes": 31240,
       "hashMode": "utf8-lf",
       "role": "evidence-source-snapshot",
       "origin": "browser-owned-see-provenance",
@@ -3223,7 +3252,7 @@
         "inputs": [
           {
             "path": "crates/forge3d-web/tests/unit/scene.test.ts",
-            "sha256": "fad66b1cbe592cee538d73322ff34021b0b54262ba44c6d245c9edecf794dade",
+            "sha256": "6f31ce914533210a44c245dc34eef7346d5f02c200e92132ef1e9736f08048a0",
             "hashMode": "utf8-lf"
           }
         ],
@@ -3232,13 +3261,13 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/scene.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/scene.test.ts.txt"
+        "git:06255cf9e5e691a7caac4f93ff0884c4446eb127:crates/forge3d-web/docs/evidence-sources/tests/unit/scene.test.ts.txt"
       ]
     },
     {
       "path": "crates/forge3d-web/docs/evidence-sources/tests/unit/session.test.ts.txt",
-      "sha256": "b4f38f4daf1f1965b15a9eb15875fc02f7f71acad721930df51f612573349ba0",
-      "bytes": 33611,
+      "sha256": "79f181182938854fcf1a735b32fdd482d42aee22ce7de08983cd7a525fe729f3",
+      "bytes": 33643,
       "hashMode": "utf8-lf",
       "role": "evidence-source-snapshot",
       "origin": "browser-owned-see-provenance",
@@ -3248,7 +3277,7 @@
         "inputs": [
           {
             "path": "crates/forge3d-web/tests/unit/session.test.ts",
-            "sha256": "b4f38f4daf1f1965b15a9eb15875fc02f7f71acad721930df51f612573349ba0",
+            "sha256": "79f181182938854fcf1a735b32fdd482d42aee22ce7de08983cd7a525fe729f3",
             "hashMode": "utf8-lf"
           }
         ],
@@ -3257,7 +3286,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/session.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/session.test.ts.txt"
+        "git:06255cf9e5e691a7caac4f93ff0884c4446eb127:crates/forge3d-web/docs/evidence-sources/tests/unit/session.test.ts.txt"
       ]
     },
     {
@@ -3282,7 +3311,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/shadows.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/shadows.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/shadows.test.ts.txt"
       ]
     },
     {
@@ -3307,7 +3336,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/terrain-dataset.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/terrain-dataset.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/terrain-dataset.test.ts.txt"
       ]
     },
     {
@@ -3332,7 +3361,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/terrain-material.test.ts",
-        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/terrain-material.test.ts.txt"
+        "git:b5602a6241eb0f9625164c6a8d1e5b5f7d3abf65:crates/forge3d-web/docs/evidence-sources/tests/unit/terrain-material.test.ts.txt"
       ]
     },
     {
@@ -3357,7 +3386,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/terrain-overlays.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/terrain-overlays.test.ts.txt"
+        "git:d6459a26f04c637909360a0351c7ed98d6e0b84a:crates/forge3d-web/docs/evidence-sources/tests/unit/terrain-overlays.test.ts.txt"
       ]
     },
     {
@@ -3382,7 +3411,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/terrain-probes.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/terrain-probes.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/terrain-probes.test.ts.txt"
       ]
     },
     {
@@ -3407,7 +3436,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/terrain-scatter.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/terrain-scatter.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/terrain-scatter.test.ts.txt"
       ]
     },
     {
@@ -3432,7 +3461,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/terrain-streaming.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/terrain-streaming.test.ts.txt"
+        "git:cc9920b12a6034a3015a43309aa11727c65566d3:crates/forge3d-web/docs/evidence-sources/tests/unit/terrain-streaming.test.ts.txt"
       ]
     },
     {
@@ -3457,7 +3486,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/terrain-vt.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/terrain-vt.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/terrain-vt.test.ts.txt"
       ]
     },
     {
@@ -3482,13 +3511,13 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/textures.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/textures.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/textures.test.ts.txt"
       ]
     },
     {
       "path": "crates/forge3d-web/docs/evidence-sources/tests/unit/vector.test.ts.txt",
-      "sha256": "8fa4f7dbee6db682cb836c86553d6941a8c68d4316627ff4fa505f4ddb8c4106",
-      "bytes": 8917,
+      "sha256": "85d79ca7ebbb72f05de667ba962389a5bbdaa7b2f95427dede7e6261967a57ff",
+      "bytes": 8989,
       "hashMode": "utf8-lf",
       "role": "evidence-source-snapshot",
       "origin": "browser-owned-see-provenance",
@@ -3498,7 +3527,7 @@
         "inputs": [
           {
             "path": "crates/forge3d-web/tests/unit/vector.test.ts",
-            "sha256": "8fa4f7dbee6db682cb836c86553d6941a8c68d4316627ff4fa505f4ddb8c4106",
+            "sha256": "85d79ca7ebbb72f05de667ba962389a5bbdaa7b2f95427dede7e6261967a57ff",
             "hashMode": "utf8-lf"
           }
         ],
@@ -3507,7 +3536,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/vector.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/vector.test.ts.txt"
+        "git:06255cf9e5e691a7caac4f93ff0884c4446eb127:crates/forge3d-web/docs/evidence-sources/tests/unit/vector.test.ts.txt"
       ]
     },
     {
@@ -3532,7 +3561,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w06-frames.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w06-frames.test.ts.txt"
+        "git:988036ec0e9143efa76f8de468226668dcd3282c:crates/forge3d-web/docs/evidence-sources/tests/unit/w06-frames.test.ts.txt"
       ]
     },
     {
@@ -3557,7 +3586,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w06-offline.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w06-offline.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/w06-offline.test.ts.txt"
       ]
     },
     {
@@ -3582,7 +3611,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w11-native-provenance.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w11-native-provenance.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/w11-native-provenance.test.ts.txt"
       ]
     },
     {
@@ -3607,7 +3636,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w12-native-provenance.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w12-native-provenance.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/w12-native-provenance.test.ts.txt"
       ]
     },
     {
@@ -3632,7 +3661,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w14-crs.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w14-crs.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/w14-crs.test.ts.txt"
       ]
     },
     {
@@ -3657,7 +3686,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w14-datasets.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w14-datasets.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/w14-datasets.test.ts.txt"
       ]
     },
     {
@@ -3682,7 +3711,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w15-buildings.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w15-buildings.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/w15-buildings.test.ts.txt"
       ]
     },
     {
@@ -3707,7 +3736,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w15-geometry.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w15-geometry.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/w15-geometry.test.ts.txt"
       ]
     },
     {
@@ -3732,7 +3761,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w15-io.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w15-io.test.ts.txt"
+        "git:5a3650a3eba15a32fdfd41c4eed659b4016bfe13:crates/forge3d-web/docs/evidence-sources/tests/unit/w15-io.test.ts.txt"
       ]
     },
     {
@@ -3757,7 +3786,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w15-native-contracts.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w15-native-contracts.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/w15-native-contracts.test.ts.txt"
       ]
     },
     {
@@ -3782,7 +3811,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w16-pointcloud.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w16-pointcloud.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/w16-pointcloud.test.ts.txt"
       ]
     },
     {
@@ -3807,7 +3836,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w16-tiles.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w16-tiles.test.ts.txt"
+        "git:5a3650a3eba15a32fdfd41c4eed659b4016bfe13:crates/forge3d-web/docs/evidence-sources/tests/unit/w16-tiles.test.ts.txt"
       ]
     },
     {
@@ -3832,7 +3861,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w17-tracing.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w17-tracing.test.ts.txt"
+        "git:10853b7309a2e85a0ba374f3794abc1a2645a8d3:crates/forge3d-web/docs/evidence-sources/tests/unit/w17-tracing.test.ts.txt"
       ]
     },
     {
@@ -3857,7 +3886,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w18-diagnostics.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w18-diagnostics.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/w18-diagnostics.test.ts.txt"
       ]
     },
     {
@@ -3882,7 +3911,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w18-mapscene.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w18-mapscene.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/w18-mapscene.test.ts.txt"
       ]
     },
     {
@@ -3907,7 +3936,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w19-native-contract.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w19-native-contract.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/w19-native-contract.test.ts.txt"
       ]
     },
     {
@@ -3932,7 +3961,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w19-native-replay.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w19-native-replay.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/w19-native-replay.test.ts.txt"
       ]
     },
     {
@@ -3957,7 +3986,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w19-style-bundle.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w19-style-bundle.test.ts.txt"
+        "git:95a70e16143c2dd4286ae2c2adb6edd0ffc3c574:crates/forge3d-web/docs/evidence-sources/tests/unit/w19-style-bundle.test.ts.txt"
       ]
     },
     {
@@ -3982,7 +4011,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w20-colormaps.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w20-colormaps.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/w20-colormaps.test.ts.txt"
       ]
     },
     {
@@ -4007,7 +4036,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w20-native-coverage.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w20-native-coverage.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/w20-native-coverage.test.ts.txt"
       ]
     },
     {
@@ -4032,7 +4061,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w20-vector-export.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w20-vector-export.test.ts.txt"
+        "git:988036ec0e9143efa76f8de468226668dcd3282c:crates/forge3d-web/docs/evidence-sources/tests/unit/w20-vector-export.test.ts.txt"
       ]
     },
     {
@@ -4057,7 +4086,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w21-benchmark.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w21-benchmark.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/w21-benchmark.test.ts.txt"
       ]
     },
     {
@@ -4082,7 +4111,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w21-images.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w21-images.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/w21-images.test.ts.txt"
       ]
     },
     {
@@ -4107,7 +4136,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w21-license.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w21-license.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/w21-license.test.ts.txt"
       ]
     },
     {
@@ -4132,7 +4161,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w22-codecs.test.ts",
-        "git:43670f896ca92244e05cfcab261fcaa679886ad3:crates/forge3d-web/docs/evidence-sources/tests/unit/w22-codecs.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/w22-codecs.test.ts.txt"
       ]
     },
     {
@@ -4157,7 +4186,7 @@
       "provenance": [
         "crates/forge3d-web/docs/evidence-sources/provenance.json",
         "crates/forge3d-web/tests/unit/w22-review-regressions.test.ts",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/docs/evidence-sources/tests/unit/w22-review-regressions.test.ts.txt"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/evidence-sources/tests/unit/w22-review-regressions.test.ts.txt"
       ]
     },
     {
@@ -4174,7 +4203,7 @@
         "gitBlob": "2bc455376aad3146f833c723d037a102470b2bfa"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/assets/highres.png"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/assets/highres.png"
       ]
     },
     {
@@ -4191,7 +4220,7 @@
         "gitBlob": "ca69215beff9d7487b9fdeb9a7b1af3245e1f37d"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/assets/logo/forge3d_dark.svg"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/assets/logo/forge3d_dark.svg"
       ]
     },
     {
@@ -4208,7 +4237,7 @@
         "gitBlob": "0911b7e43b80f5eb031f78d9885c81147d41165d"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/assets/logo/forge3d_light.svg"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/assets/logo/forge3d_light.svg"
       ]
     },
     {
@@ -4225,7 +4254,7 @@
         "gitBlob": "9c947dcf647e6b4eafaf4830b65d2057784b9c31"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/assets/thumbnails/f16_instancing.svg"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/assets/thumbnails/f16_instancing.svg"
       ]
     },
     {
@@ -4242,7 +4271,7 @@
         "gitBlob": "a6e42e7c6aa5d48c4d34c434a25f17c487de60db"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/assets/thumbnails/f18_gltf.svg"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/assets/thumbnails/f18_gltf.svg"
       ]
     },
     {
@@ -4259,7 +4288,7 @@
         "gitBlob": "fbb2f95c4953bb1d7e203a66ca5a9e471092134a"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/assets/thumbnails/f2_city_demo.svg"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/assets/thumbnails/f2_city_demo.svg"
       ]
     },
     {
@@ -4276,7 +4305,7 @@
         "gitBlob": "2cc795d9960428932c6e54b306d8aa9314a90ad5"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/assets/thumbnails/f3_thick_polyline.svg"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/assets/thumbnails/f3_thick_polyline.svg"
       ]
     },
     {
@@ -4293,7 +4322,7 @@
         "gitBlob": "f9bd4f6606568aad1100af2e9f394ceb0efbf050"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/gallery/images/01-mount-rainier.png"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/gallery/images/01-mount-rainier.png"
       ]
     },
     {
@@ -4310,7 +4339,7 @@
         "gitBlob": "317252e7fed1b857e2e2c63ae68203c00bc0f812"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/gallery/images/02-mount-fuji-labels.png"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/gallery/images/02-mount-fuji-labels.png"
       ]
     },
     {
@@ -4327,7 +4356,7 @@
         "gitBlob": "de96dce7686f6c8e13b3e846d44440630f8b0bb7"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/gallery/images/03-swiss-landcover.png"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/gallery/images/03-swiss-landcover.png"
       ]
     },
     {
@@ -4344,7 +4373,7 @@
         "gitBlob": "983654bf712c3ec71b6e11a7a161b187e329b188"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/gallery/images/04-luxembourg-rail-network.png"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/gallery/images/04-luxembourg-rail-network.png"
       ]
     },
     {
@@ -4361,7 +4390,7 @@
         "gitBlob": "81690e947f5a644eaffd2fb19d50b97077aa4ece"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/gallery/images/05-3d-buildings.png"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/gallery/images/05-3d-buildings.png"
       ]
     },
     {
@@ -4378,7 +4407,7 @@
         "gitBlob": "c79ef865010745b14efd2b62ccaf315114f751a7"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/gallery/images/06-point-cloud.png"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/gallery/images/06-point-cloud.png"
       ]
     },
     {
@@ -4395,7 +4424,7 @@
         "gitBlob": "af9f2b99e4a801cd037042c9f7ca917bc7caaf9e"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/gallery/images/07-camera-flyover.png"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/gallery/images/07-camera-flyover.png"
       ]
     },
     {
@@ -4412,7 +4441,7 @@
         "gitBlob": "7869eda548cf0c46513760f132fe5d24aee6c963"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/gallery/images/08-vector-export.png"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/gallery/images/08-vector-export.png"
       ]
     },
     {
@@ -4429,7 +4458,7 @@
         "gitBlob": "5a5c03bee16a774318bbcad42c9322a3e490592f"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/gallery/images/09-shadow-comparison.png"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/gallery/images/09-shadow-comparison.png"
       ]
     },
     {
@@ -4446,7 +4475,7 @@
         "gitBlob": "b959b46ca03c495d534f5b70435521417cec4d61"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/gallery/images/10-map-plate.png"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/gallery/images/10-map-plate.png"
       ]
     },
     {
@@ -4463,7 +4492,7 @@
         "gitBlob": "ca2aa7ae5baceae02df0a32dd7ab1d61ea635989"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/tutorials/images/gis-01-first-dem.png"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/tutorials/images/gis-01-first-dem.png"
       ]
     },
     {
@@ -4480,7 +4509,7 @@
         "gitBlob": "7b1c126aff95700bf0e8255d199e3d1a4cfef522"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/tutorials/images/gis-01-first-dem.svg"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/tutorials/images/gis-01-first-dem.svg"
       ]
     },
     {
@@ -4497,7 +4526,7 @@
         "gitBlob": "5e68721ec7c62f4659bf564201aedf78487641b3"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/tutorials/images/gis-02-overlays.png"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/tutorials/images/gis-02-overlays.png"
       ]
     },
     {
@@ -4514,7 +4543,7 @@
         "gitBlob": "2d7466322d057cb2e4bd2308c7170f1c2fc3b2de"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/tutorials/images/gis-02-overlays.svg"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/tutorials/images/gis-02-overlays.svg"
       ]
     },
     {
@@ -4531,7 +4560,7 @@
         "gitBlob": "ca8c999d1e559798840f5e74f450007d2e199f48"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/tutorials/images/gis-03-map-plate.png"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/tutorials/images/gis-03-map-plate.png"
       ]
     },
     {
@@ -4548,7 +4577,7 @@
         "gitBlob": "b47cd1d0cee7fda99e648d22bbc9c9e36c41e619"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/tutorials/images/gis-03-map-plate.svg"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/tutorials/images/gis-03-map-plate.svg"
       ]
     },
     {
@@ -4565,7 +4594,7 @@
         "gitBlob": "dcaf3b74f123fc79c4e33c8ab06749e1503c9c69"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/tutorials/images/gis-04-buildings.png"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/tutorials/images/gis-04-buildings.png"
       ]
     },
     {
@@ -4582,7 +4611,7 @@
         "gitBlob": "d21afdc147a5d51ef6b6a545f58a5dc8206c9645"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/tutorials/images/gis-04-buildings.svg"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/tutorials/images/gis-04-buildings.svg"
       ]
     },
     {
@@ -4599,7 +4628,7 @@
         "gitBlob": "20778d6ba4e374a403ac6715603be55f75559c72"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/tutorials/images/python-01-first-terrain.png"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/tutorials/images/python-01-first-terrain.png"
       ]
     },
     {
@@ -4616,7 +4645,7 @@
         "gitBlob": "7b1c126aff95700bf0e8255d199e3d1a4cfef522"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/tutorials/images/python-01-first-terrain.svg"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/tutorials/images/python-01-first-terrain.svg"
       ]
     },
     {
@@ -4633,7 +4662,7 @@
         "gitBlob": "56ba9dcb03cddf15aa309c67926f36e25b271f0b"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/tutorials/images/python-02-camera-lighting.png"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/tutorials/images/python-02-camera-lighting.png"
       ]
     },
     {
@@ -4650,7 +4679,7 @@
         "gitBlob": "24633d44581dd8e493601df579b0ff30328b73ff"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/tutorials/images/python-02-camera-lighting.svg"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/tutorials/images/python-02-camera-lighting.svg"
       ]
     },
     {
@@ -4667,7 +4696,7 @@
         "gitBlob": "d8fd74391f42d5371659ab108dff20675e96d50b"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/tutorials/images/python-03-point-clouds.png"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/tutorials/images/python-03-point-clouds.png"
       ]
     },
     {
@@ -4684,7 +4713,7 @@
         "gitBlob": "f86098d72e6b669868fcbc3b22bc61111eef1c83"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/tutorials/images/python-03-point-clouds.svg"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/tutorials/images/python-03-point-clouds.svg"
       ]
     },
     {
@@ -4701,7 +4730,7 @@
         "gitBlob": "5835d1f54cc8e47d2d642ea03c469b623249b4ff"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/tutorials/images/python-04-scene-bundles.png"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/tutorials/images/python-04-scene-bundles.png"
       ]
     },
     {
@@ -4718,7 +4747,7 @@
         "gitBlob": "7b1c126aff95700bf0e8255d199e3d1a4cfef522"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/docs/native-assets/tutorials/images/python-04-scene-bundles.svg"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/docs/native-assets/tutorials/images/python-04-scene-bundles.svg"
       ]
     },
     {
@@ -4747,7 +4776,7 @@
       "provenance": [
         "scripts/w23-coverage.mjs",
         "scripts/w23-catalog.mjs",
-        "git:ddbd1310023727616d2b8bee1f0b8096b1150595:crates/forge3d-web/examples/migration/application-analysis.js"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/examples/migration/application-analysis.js"
       ]
     },
     {
@@ -4789,7 +4818,7 @@
         "crates/forge3d-web/assets/datasets/mini_dem.npy",
         "crates/forge3d-web/scripts/w23_regional_fixtures.py",
         "crates/forge3d-web/tests/fixtures/w23/regional-dem-inputs.json",
-        "git:a811d6e96e23745a4ef0d9560090dfba74cd97ce:crates/forge3d-web/examples/migration/applications-provenance.json"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/examples/migration/applications-provenance.json"
       ]
     },
     {
@@ -4831,7 +4860,7 @@
         "crates/forge3d-web/assets/datasets/mini_dem.npy",
         "crates/forge3d-web/scripts/w23_regional_fixtures.py",
         "crates/forge3d-web/tests/fixtures/w23/regional-dem-inputs.json",
-        "git:391c84362ecfc8f54588f45dd38aad8e2f0fc184:crates/forge3d-web/examples/migration/applications.json"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/examples/migration/applications.json"
       ]
     },
     {
@@ -4861,7 +4890,7 @@
         "crates/forge3d-web/tests/fixtures/w22/manifest.json",
         "scripts/w23-coverage.mjs",
         "scripts/w23-catalog.mjs",
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/examples/migration/autzen.laz"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/examples/migration/autzen.laz"
       ]
     },
     {
@@ -4890,7 +4919,7 @@
       "provenance": [
         "scripts/w23-coverage.mjs",
         "scripts/w23-catalog.mjs",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/examples/migration/catalog.json"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/examples/migration/catalog.json"
       ]
     },
     {
@@ -4919,7 +4948,7 @@
       "provenance": [
         "scripts/w23-coverage.mjs",
         "scripts/w23-catalog.mjs",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/examples/migration/checks.js"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/examples/migration/checks.js"
       ]
     },
     {
@@ -4948,7 +4977,7 @@
       "provenance": [
         "scripts/w23-coverage.mjs",
         "scripts/w23-catalog.mjs",
-        "git:bed243092b2c9407dec91d36fd2525b20332b32c:crates/forge3d-web/examples/migration/gallery.js"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/examples/migration/gallery.js"
       ]
     },
     {
@@ -4977,7 +5006,7 @@
       "provenance": [
         "scripts/w23-coverage.mjs",
         "scripts/w23-catalog.mjs",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/examples/migration/guide-examples.js"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/examples/migration/guide-examples.js"
       ]
     },
     {
@@ -5006,7 +5035,7 @@
       "provenance": [
         "scripts/w23-coverage.mjs",
         "scripts/w23-catalog.mjs",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/examples/migration/index.html"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/examples/migration/index.html"
       ]
     },
     {
@@ -5035,7 +5064,7 @@
       "provenance": [
         "scripts/w23-coverage.mjs",
         "scripts/w23-catalog.mjs",
-        "git:ddbd1310023727616d2b8bee1f0b8096b1150595:crates/forge3d-web/examples/migration/integrity.js"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/examples/migration/integrity.js"
       ]
     },
     {
@@ -5064,7 +5093,7 @@
       "provenance": [
         "scripts/w23-coverage.mjs",
         "scripts/w23-catalog.mjs",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/examples/migration/interactive-view.js"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/examples/migration/interactive-view.js"
       ]
     },
     {
@@ -5079,7 +5108,7 @@
         "path": "tests/fixtures/mapbox_streets_v8.json"
       },
       "provenance": [
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/examples/migration/mapbox-streets-v8.json"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/examples/migration/mapbox-streets-v8.json"
       ]
     },
     {
@@ -5109,7 +5138,7 @@
         "crates/forge3d-web/tests/fixtures/w22/manifest.json",
         "scripts/w23-coverage.mjs",
         "scripts/w23-catalog.mjs",
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/examples/migration/predictor.tif"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/examples/migration/predictor.tif"
       ]
     },
     {
@@ -5138,7 +5167,7 @@
       "provenance": [
         "scripts/w23-coverage.mjs",
         "scripts/w23-catalog.mjs",
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/examples/migration/presets.json"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/examples/migration/presets.json"
       ]
     },
     {
@@ -5168,7 +5197,7 @@
         "crates/forge3d-web/examples/migration/provenance.json",
         "scripts/w23-coverage.mjs",
         "scripts/w23-catalog.mjs",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/examples/migration/provenance.json"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/examples/migration/provenance.json"
       ]
     },
     {
@@ -5215,7 +5244,7 @@
         "crates/forge3d-web/examples/migration/provenance.json",
         "crates/forge3d-web/tests/golden/w08/rainier-cog.json",
         "crates/forge3d-web/scripts/generate-w08-fixtures.py",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/examples/migration/rainier-cog.json"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/examples/migration/rainier-cog.json"
       ]
     },
     {
@@ -5262,7 +5291,7 @@
         "crates/forge3d-web/examples/migration/provenance.json",
         "crates/forge3d-web/tests/golden/w08/rainier-cog.tif",
         "crates/forge3d-web/scripts/generate-w08-fixtures.py",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/examples/migration/rainier-cog.tif"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/examples/migration/rainier-cog.tif"
       ]
     },
     {
@@ -5291,7 +5320,7 @@
       "provenance": [
         "scripts/w23-coverage.mjs",
         "scripts/w23-catalog.mjs",
-        "git:ddbd1310023727616d2b8bee1f0b8096b1150595:crates/forge3d-web/examples/migration/regional-kernels.js"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/examples/migration/regional-kernels.js"
       ]
     },
     {
@@ -5306,7 +5335,7 @@
         "path": "examples/sample_style.json"
       },
       "provenance": [
-        "git:24c312cf7e931e955bf1e0a2b4e00e1c44a6f66e:crates/forge3d-web/examples/migration/sample-style.json"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/examples/migration/sample-style.json"
       ]
     },
     {
@@ -5336,7 +5365,7 @@
         "crates/forge3d-web/examples/migration/provenance.json",
         "crates/forge3d-web/assets/datasets/mini_dem.npy",
         "crates/forge3d-web/scripts/generate-w23-goldens.py",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/examples/migration/single-tile-oracle.json"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/examples/migration/single-tile-oracle.json"
       ]
     },
     {
@@ -5366,7 +5395,7 @@
         "crates/forge3d-web/examples/migration/provenance.json",
         "crates/forge3d-web/assets/datasets/mini_dem.npy",
         "crates/forge3d-web/scripts/generate-w23-goldens.py",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/examples/migration/terrain-single-tile.png"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/examples/migration/terrain-single-tile.png"
       ]
     },
     {
@@ -5395,7 +5424,7 @@
       "provenance": [
         "scripts/w23-coverage.mjs",
         "scripts/w23-catalog.mjs",
-        "git:bed243092b2c9407dec91d36fd2525b20332b32c:crates/forge3d-web/examples/migration/workflows.js"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/examples/migration/workflows.js"
       ]
     },
     {
@@ -6669,7 +6698,7 @@
         "inputs": [
           {
             "path": "crates/forge3d-web/types/index.d.ts",
-            "sha256": "38ae49613098a4235a9011026a38a09d510fac0221cf0b6b1f0c6065b48150e1",
+            "sha256": "7a9f6829ab015c90f9ff816e91c384b70d5ee67e5d95af2a4f6dc645e7656195",
             "hashMode": "utf8-lf"
           },
           {
@@ -63242,7 +63271,7 @@
         "inputs": [
           {
             "path": "crates/forge3d-web/tests/playwright/w18_mapscene.spec.ts",
-            "sha256": "9aafa267df2daeecfbff69e7ea4beeb55b3c71fa07c25f4a1751ab3a06af23ba",
+            "sha256": "84fe44c3807995cdd02708dad29d689eacb49f203f31a1302848998a9c8c2c02",
             "hashMode": "utf8-lf"
           }
         ],
@@ -63265,7 +63294,7 @@
         "inputs": [
           {
             "path": "crates/forge3d-web/tests/playwright/w18_mapscene.spec.ts",
-            "sha256": "9aafa267df2daeecfbff69e7ea4beeb55b3c71fa07c25f4a1751ab3a06af23ba",
+            "sha256": "84fe44c3807995cdd02708dad29d689eacb49f203f31a1302848998a9c8c2c02",
             "hashMode": "utf8-lf"
           }
         ],
@@ -63693,7 +63722,7 @@
         "inputs": [
           {
             "path": "crates/forge3d-web/tests/playwright/w18_mapscene.spec.ts",
-            "sha256": "9aafa267df2daeecfbff69e7ea4beeb55b3c71fa07c25f4a1751ab3a06af23ba",
+            "sha256": "84fe44c3807995cdd02708dad29d689eacb49f203f31a1302848998a9c8c2c02",
             "hashMode": "utf8-lf"
           }
         ],
@@ -63716,7 +63745,7 @@
         "inputs": [
           {
             "path": "crates/forge3d-web/tests/playwright/w18_mapscene.spec.ts",
-            "sha256": "9aafa267df2daeecfbff69e7ea4beeb55b3c71fa07c25f4a1751ab3a06af23ba",
+            "sha256": "84fe44c3807995cdd02708dad29d689eacb49f203f31a1302848998a9c8c2c02",
             "hashMode": "utf8-lf"
           }
         ],
@@ -63739,7 +63768,7 @@
         "inputs": [
           {
             "path": "crates/forge3d-web/tests/playwright/w18_mapscene.spec.ts",
-            "sha256": "9aafa267df2daeecfbff69e7ea4beeb55b3c71fa07c25f4a1751ab3a06af23ba",
+            "sha256": "84fe44c3807995cdd02708dad29d689eacb49f203f31a1302848998a9c8c2c02",
             "hashMode": "utf8-lf"
           }
         ],
@@ -64850,7 +64879,7 @@
       "provenance": [
         "crates/forge3d-web/tests/unit/w21-license.test.ts",
         "crates/forge3d-web/tests/unit/w21-images.test.ts",
-        "git:f0c34be8f3b08dc00b9ba024c16dc36facee14c2:crates/forge3d-web/tests/fixtures/w21/licenses.json"
+        "git:5de71a1eb3cd45633d529cb218760d8e2fa56861:crates/forge3d-web/tests/fixtures/w21/licenses.json"
       ]
     },
     {
@@ -64912,7 +64941,7 @@
         "recipe": "Exact historical source SHA-256 inventory for license, PNG, benchmark and diagnostic contract comparisons; not a generated pixel oracle."
       },
       "provenance": [
-        "git:f0c34be8f3b08dc00b9ba024c16dc36facee14c2:crates/forge3d-web/tests/fixtures/w21/native-contract.json"
+        "git:5de71a1eb3cd45633d529cb218760d8e2fa56861:crates/forge3d-web/tests/fixtures/w21/native-contract.json"
       ]
     },
     {
@@ -64927,7 +64956,7 @@
         "path": "python/forge3d/_license.py"
       },
       "provenance": [
-        "git:f0c34be8f3b08dc00b9ba024c16dc36facee14c2:crates/forge3d-web/tests/fixtures/w21/native/python/forge3d/_license.py"
+        "git:5de71a1eb3cd45633d529cb218760d8e2fa56861:crates/forge3d-web/tests/fixtures/w21/native/python/forge3d/_license.py"
       ]
     },
     {
@@ -64942,7 +64971,7 @@
         "path": "python/forge3d/_png.py"
       },
       "provenance": [
-        "git:f0c34be8f3b08dc00b9ba024c16dc36facee14c2:crates/forge3d-web/tests/fixtures/w21/native/python/forge3d/_png.py"
+        "git:5de71a1eb3cd45633d529cb218760d8e2fa56861:crates/forge3d-web/tests/fixtures/w21/native/python/forge3d/_png.py"
       ]
     },
     {
@@ -64957,7 +64986,7 @@
         "path": "python/forge3d/bench.py"
       },
       "provenance": [
-        "git:f0c34be8f3b08dc00b9ba024c16dc36facee14c2:crates/forge3d-web/tests/fixtures/w21/native/python/forge3d/bench.py"
+        "git:5de71a1eb3cd45633d529cb218760d8e2fa56861:crates/forge3d-web/tests/fixtures/w21/native/python/forge3d/bench.py"
       ]
     },
     {
@@ -64972,7 +65001,7 @@
         "path": "python/tools/device_diagnostics.py"
       },
       "provenance": [
-        "git:f0c34be8f3b08dc00b9ba024c16dc36facee14c2:crates/forge3d-web/tests/fixtures/w21/native/python/tools/device_diagnostics.py"
+        "git:5de71a1eb3cd45633d529cb218760d8e2fa56861:crates/forge3d-web/tests/fixtures/w21/native/python/tools/device_diagnostics.py"
       ]
     },
     {
@@ -64987,7 +65016,7 @@
         "path": "python/tools/perf_sanity.py"
       },
       "provenance": [
-        "git:f0c34be8f3b08dc00b9ba024c16dc36facee14c2:crates/forge3d-web/tests/fixtures/w21/native/python/tools/perf_sanity.py"
+        "git:5de71a1eb3cd45633d529cb218760d8e2fa56861:crates/forge3d-web/tests/fixtures/w21/native/python/tools/perf_sanity.py"
       ]
     },
     {
@@ -65002,7 +65031,7 @@
         "path": "src/license/mod.rs"
       },
       "provenance": [
-        "git:f0c34be8f3b08dc00b9ba024c16dc36facee14c2:crates/forge3d-web/tests/fixtures/w21/native/src/license/mod.rs"
+        "git:5de71a1eb3cd45633d529cb218760d8e2fa56861:crates/forge3d-web/tests/fixtures/w21/native/src/license/mod.rs"
       ]
     },
     {
@@ -65017,7 +65046,7 @@
         "path": "tests/test_license.py"
       },
       "provenance": [
-        "git:f0c34be8f3b08dc00b9ba024c16dc36facee14c2:crates/forge3d-web/tests/fixtures/w21/native/tests/test_license.py"
+        "git:5de71a1eb3cd45633d529cb218760d8e2fa56861:crates/forge3d-web/tests/fixtures/w21/native/tests/test_license.py"
       ]
     },
     {
@@ -65032,7 +65061,7 @@
         "path": "tests/test_png_io_fallback.py"
       },
       "provenance": [
-        "git:f0c34be8f3b08dc00b9ba024c16dc36facee14c2:crates/forge3d-web/tests/fixtures/w21/native/tests/test_png_io_fallback.py"
+        "git:5de71a1eb3cd45633d529cb218760d8e2fa56861:crates/forge3d-web/tests/fixtures/w21/native/tests/test_png_io_fallback.py"
       ]
     },
     {
@@ -65047,7 +65076,7 @@
         "path": "tests/test_pro_gating.py"
       },
       "provenance": [
-        "git:f0c34be8f3b08dc00b9ba024c16dc36facee14c2:crates/forge3d-web/tests/fixtures/w21/native/tests/test_pro_gating.py"
+        "git:5de71a1eb3cd45633d529cb218760d8e2fa56861:crates/forge3d-web/tests/fixtures/w21/native/tests/test_pro_gating.py"
       ]
     },
     {
@@ -65076,7 +65105,7 @@
       "provenance": [
         "crates/forge3d-web/tests/unit/w21-license.test.ts",
         "crates/forge3d-web/tests/unit/w21-images.test.ts",
-        "git:4bf561f5462dd0acf51429921c92b0e0c165b5d0:crates/forge3d-web/tests/fixtures/w21/png-fixtures.mjs"
+        "git:5de71a1eb3cd45633d529cb218760d8e2fa56861:crates/forge3d-web/tests/fixtures/w21/png-fixtures.mjs"
       ]
     },
     {
@@ -65099,7 +65128,7 @@
       "provenance": [
         "crates/forge3d-web/tests/fixtures/w22/manifest.json",
         "crates/forge3d-web/scripts/generate-w22-fixtures.mjs",
-        "git:f3ebb7716297a6db5f1aed8f57cc793431b8b35b:crates/forge3d-web/tests/fixtures/w22/autzen.laz"
+        "git:7620347b9713b0cf05d50f81623147a6116928aa:crates/forge3d-web/tests/fixtures/w22/autzen.laz"
       ]
     },
     {
@@ -65122,7 +65151,7 @@
       "provenance": [
         "crates/forge3d-web/tests/fixtures/w22/manifest.json",
         "crates/forge3d-web/scripts/generate-w22-fixtures.mjs",
-        "git:f3ebb7716297a6db5f1aed8f57cc793431b8b35b:crates/forge3d-web/tests/fixtures/w22/glyphs.pbf"
+        "git:7620347b9713b0cf05d50f81623147a6116928aa:crates/forge3d-web/tests/fixtures/w22/glyphs.pbf"
       ]
     },
     {
@@ -65145,7 +65174,7 @@
       },
       "provenance": [
         "crates/forge3d-web/tests/fixtures/w22/manifest.json",
-        "git:f3ebb7716297a6db5f1aed8f57cc793431b8b35b:crates/forge3d-web/tests/fixtures/w22/kodim23.ktx2"
+        "git:7620347b9713b0cf05d50f81623147a6116928aa:crates/forge3d-web/tests/fixtures/w22/kodim23.ktx2"
       ]
     },
     {
@@ -65168,7 +65197,7 @@
       "provenance": [
         "crates/forge3d-web/tests/fixtures/w22/manifest.json",
         "crates/forge3d-web/scripts/generate-w22-fixtures.mjs",
-        "git:f3ebb7716297a6db5f1aed8f57cc793431b8b35b:crates/forge3d-web/tests/fixtures/w22/linear.exr"
+        "git:7620347b9713b0cf05d50f81623147a6116928aa:crates/forge3d-web/tests/fixtures/w22/linear.exr"
       ]
     },
     {
@@ -65191,7 +65220,7 @@
       "provenance": [
         "crates/forge3d-web/tests/fixtures/w22/manifest.json",
         "crates/forge3d-web/scripts/generate-w22-fixtures.mjs",
-        "git:f3ebb7716297a6db5f1aed8f57cc793431b8b35b:crates/forge3d-web/tests/fixtures/w22/linear.hdr"
+        "git:7620347b9713b0cf05d50f81623147a6116928aa:crates/forge3d-web/tests/fixtures/w22/linear.hdr"
       ]
     },
     {
@@ -65213,7 +65242,7 @@
       },
       "provenance": [
         "crates/forge3d-web/scripts/generate-w22-fixtures.mjs",
-        "git:b64db0132707dfdff53052eb57e1c1b2a3edcf0c:crates/forge3d-web/tests/fixtures/w22/manifest.json"
+        "git:7620347b9713b0cf05d50f81623147a6116928aa:crates/forge3d-web/tests/fixtures/w22/manifest.json"
       ]
     },
     {
@@ -65236,7 +65265,7 @@
       "provenance": [
         "crates/forge3d-web/tests/fixtures/w22/manifest.json",
         "crates/forge3d-web/scripts/generate-w22-fixtures.mjs",
-        "git:b64db0132707dfdff53052eb57e1c1b2a3edcf0c:crates/forge3d-web/tests/fixtures/w22/multiband-strips.tif"
+        "git:7620347b9713b0cf05d50f81623147a6116928aa:crates/forge3d-web/tests/fixtures/w22/multiband-strips.tif"
       ]
     },
     {
@@ -65259,7 +65288,7 @@
       "provenance": [
         "crates/forge3d-web/tests/fixtures/w22/manifest.json",
         "crates/forge3d-web/scripts/generate-w22-fixtures.mjs",
-        "git:f3ebb7716297a6db5f1aed8f57cc793431b8b35b:crates/forge3d-web/tests/fixtures/w22/predictor.tif"
+        "git:7620347b9713b0cf05d50f81623147a6116928aa:crates/forge3d-web/tests/fixtures/w22/predictor.tif"
       ]
     },
     {
@@ -65282,7 +65311,7 @@
       "provenance": [
         "crates/forge3d-web/tests/fixtures/w22/manifest.json",
         "crates/forge3d-web/scripts/generate-w22-fixtures.mjs",
-        "git:f3ebb7716297a6db5f1aed8f57cc793431b8b35b:crates/forge3d-web/tests/fixtures/w22/rgba.ktx2"
+        "git:7620347b9713b0cf05d50f81623147a6116928aa:crates/forge3d-web/tests/fixtures/w22/rgba.ktx2"
       ]
     },
     {
@@ -65305,7 +65334,7 @@
       "provenance": [
         "crates/forge3d-web/tests/fixtures/w22/manifest.json",
         "crates/forge3d-web/scripts/generate-w22-fixtures.mjs",
-        "git:f3ebb7716297a6db5f1aed8f57cc793431b8b35b:crates/forge3d-web/tests/fixtures/w22/triangle.glb"
+        "git:7620347b9713b0cf05d50f81623147a6116928aa:crates/forge3d-web/tests/fixtures/w22/triangle.glb"
       ]
     },
     {
@@ -65320,7 +65349,7 @@
         "path": "tests/fixtures/mapbox_streets_v8.json"
       },
       "provenance": [
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/tests/fixtures/w23/mapbox_streets_v8.json"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/tests/fixtures/w23/mapbox_streets_v8.json"
       ]
     },
     {
@@ -65484,7 +65513,7 @@
       },
       "provenance": [
         "crates/forge3d-web/scripts/capture-w23-dem-inputs.py",
-        "git:391c84362ecfc8f54588f45dd38aad8e2f0fc184:crates/forge3d-web/tests/fixtures/w23/regional-dem-inputs.json"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/tests/fixtures/w23/regional-dem-inputs.json"
       ]
     },
     {
@@ -66676,7 +66705,7 @@
         "inputs": [
           {
             "path": "crates/forge3d-web/examples/test-w09.html",
-            "sha256": "5b740fb4c7be155598193dc04dde688e96c1b89ee7cc3180b446834199f88981",
+            "sha256": "142f9af431c03c133385b6d5420d6bef01cfb7ed253641f21672e840e2b00963",
             "hashMode": "utf8-lf"
           },
           {
@@ -69198,7 +69227,7 @@
         "crates/forge3d-web/assets/datasets/mini_dem.npy",
         "crates/forge3d-web/scripts/w23_regional_fixtures.py",
         "crates/forge3d-web/tests/fixtures/w23/regional-dem-inputs.json",
-        "git:a811d6e96e23745a4ef0d9560090dfba74cd97ce:crates/forge3d-web/tests/golden/w23/applications-provenance.json"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/tests/golden/w23/applications-provenance.json"
       ]
     },
     {
@@ -69239,7 +69268,7 @@
         "crates/forge3d-web/assets/datasets/mini_dem.npy",
         "crates/forge3d-web/scripts/w23_regional_fixtures.py",
         "crates/forge3d-web/tests/fixtures/w23/regional-dem-inputs.json",
-        "git:391c84362ecfc8f54588f45dd38aad8e2f0fc184:crates/forge3d-web/tests/golden/w23/applications.json"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/tests/golden/w23/applications.json"
       ]
     },
     {
@@ -69268,7 +69297,7 @@
       "provenance": [
         "crates/forge3d-web/assets/datasets/mini_dem.npy",
         "crates/forge3d-web/scripts/generate-w23-goldens.py",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/tests/golden/w23/provenance.json"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/tests/golden/w23/provenance.json"
       ]
     },
     {
@@ -69297,7 +69326,7 @@
       "provenance": [
         "crates/forge3d-web/assets/datasets/mini_dem.npy",
         "crates/forge3d-web/scripts/generate-w23-goldens.py",
-        "git:e681dedafd4b134807e2718c6e3fe603e4ba99f2:crates/forge3d-web/tests/golden/w23/terrain-single-tile.png"
+        "git:05b23e146d9e7bb34ea61d545e072642842364d1:crates/forge3d-web/tests/golden/w23/terrain-single-tile.png"
       ]
     }
   ]

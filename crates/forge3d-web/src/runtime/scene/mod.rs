@@ -75,6 +75,7 @@ struct SceneResourcePlan {
     lighting: forge3d_core::lighting::LightingState,
     light_ids: Vec<u32>,
     materials: forge3d_core::materials::MaterialState,
+    materials_buffer: Option<wgpu::Buffer>,
 }
 
 fn prepare_scene(
@@ -241,6 +242,7 @@ fn prepare_scene(
         ],
     )?;
     let mut planned = admission.memory;
+    let materials_buffer = lighting_resources.prepare_material_buffer(&context, &mut planned, &parsed.materials)?;
     let ibl_selection = admission.ibl;
     let mut environment = super::environment::materialize(
         runtime,
@@ -264,14 +266,16 @@ fn prepare_scene(
     let scatter = super::scatter::build(
         runtime,
         parsed.scatter.clone(),
+        &[],
         &parsed
             .nodes
             .iter()
             .map(|n| build::scene_object_id(n.id))
             .collect::<Vec<_>>(),
+        &parsed.materials,
         &mut planned,
     )?;
-    let probes = super::probes::prepare(runtime, parsed.probes.as_ref(), &mut planned)?;
+    let probes = super::probes::prepare(runtime, parsed.probes.as_ref(), &mut planned, materials_buffer.as_ref())?;
 
     let textures = super::textures::build_texture_resources(
         &context,
@@ -404,6 +408,7 @@ fn prepare_scene(
         lighting: parsed.lighting.clone(),
         light_ids: parsed.light_ids.clone(),
         materials: parsed.materials.clone(),
+        materials_buffer,
     })
 }
 
@@ -426,6 +431,7 @@ fn commit_scene_plan(runtime: &mut Forge3DRuntime, plan: SceneResourcePlan) {
         lighting,
         light_ids,
         materials,
+        materials_buffer,
     } = plan;
     runtime.memory = memory;
     if let Some(update) = vector_highlights {
@@ -436,7 +442,7 @@ fn commit_scene_plan(runtime: &mut Forge3DRuntime, plan: SceneResourcePlan) {
         .as_mut()
         .expect("lighting resources verified during scene preparation");
     lighting_resources.commit_state(&context, &lighting, light_ids);
-    lighting_resources.commit_materials(&context, &materials);
+    lighting_resources.commit_materials(&context, &materials, materials_buffer, runtime.probe_count > 0);
     super::textures::commit_textures(runtime, textures);
     let mut shadows = shadows;
     shadow_state.write(&context, &mut shadows);

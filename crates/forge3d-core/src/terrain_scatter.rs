@@ -11,7 +11,11 @@ pub struct ScatterMesh {
     #[serde(default)]
     pub uvs: Vec<f32>,
     #[serde(default)]
+    pub texture_uvs: Vec<f32>,
+    #[serde(default)]
     pub tangents: Vec<f32>,
+    #[serde(default)]
+    pub colors: Vec<f32>,
 }
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -121,11 +125,15 @@ impl ScatterMesh {
     pub fn validate(&self) -> Result<(), String> {
         let vertices = self.positions.len() / 3;
         if (!self.uvs.is_empty() && self.uvs.len() != vertices * 2)
+            || ![0, vertices * 16, vertices * 20, vertices * 32, vertices * 36].contains(&self.texture_uvs.len())
             || (!self.tangents.is_empty() && self.tangents.len() != vertices * 4)
+            || (!self.colors.is_empty() && self.colors.len() != vertices * 4)
             || !finite(&self.uvs)
+            || !finite(&self.texture_uvs)
             || !finite(&self.tangents)
+            || !finite(&self.colors)
         {
-            return Err("invalid mesh UV/tangent attributes".into());
+            return Err("invalid mesh UV, tangent or color attributes".into());
         }
         if self.positions.is_empty()
             || !self.positions.len().is_multiple_of(3)
@@ -493,9 +501,9 @@ mod tests {
         assert_eq!(b.material_index, 0);
         b.levels[0].mesh.uvs = vec![0.0; 6];
         b.levels[0].mesh.tangents = vec![1.0; 12];
-        b.material_index = 255;
+        b.material_index = crate::materials::MAX_MATERIALS - 1;
         b.validate().unwrap();
-        b.material_index = 256;
+        b.material_index = crate::materials::MAX_MATERIALS;
         assert!(b.validate().is_err());
         b.material_index = 0;
         b.levels[0].mesh.uvs.pop();

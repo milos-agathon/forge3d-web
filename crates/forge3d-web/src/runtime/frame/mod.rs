@@ -43,10 +43,12 @@ pub(super) fn prepare_sample(
     if let Some(e) = &runtime.environment {
         e.update_capture(context, uniform, runtime.terrain.as_ref());
     }
-    super::shadows::refresh_shadow_state(runtime)
+    super::shadows::refresh_shadow_state(runtime)?;
+    runtime.object_pipelines.prepare(runtime)?.require()
 }
 
 pub(super) fn begin(runtime: &Forge3DRuntime, encoder: &mut wgpu::CommandEncoder, mode: Mode) {
+    runtime.object_pipelines.begin_encoding();
     if mode != Mode::Readback || super::postfx::readback_needs_scene_render(runtime) {
         super::shadows::encode_shadow_passes(runtime, encoder);
     }
@@ -56,7 +58,12 @@ pub(super) fn begin(runtime: &Forge3DRuntime, encoder: &mut wgpu::CommandEncoder
         }
     }
 }
-pub(super) fn end(runtime: &mut Forge3DRuntime, encoder: &mut wgpu::CommandEncoder, mode: Mode) {
+pub(super) fn end(
+    runtime: &mut Forge3DRuntime,
+    encoder: &mut wgpu::CommandEncoder,
+    mode: Mode,
+) -> Result<(), WebError> {
+    runtime.object_pipelines.check_encoding()?;
     if mode.feedback() {
         if let Some(terrain) = &runtime.terrain {
             terrain.encode_w08_frame_end(encoder);
@@ -67,6 +74,7 @@ pub(super) fn end(runtime: &mut Forge3DRuntime, encoder: &mut wgpu::CommandEncod
             terrain.encode_w08_compute(encoder);
         }
     }
+    Ok(())
 }
 pub(super) fn encode_output(
     runtime: &mut Forge3DRuntime,
@@ -79,19 +87,23 @@ pub(super) fn encode_output(
 ) -> Result<(), WebError> {
     begin(runtime, encoder, mode);
     if runtime.postfx.is_some() {
-        super::postfx::encode(runtime, encoder, view, mode.advances_history())?;
+        let result = super::postfx::encode(runtime, encoder, view, mode.advances_history());
+        if result.is_err() {
+            runtime.object_pipelines.check_encoding()?;
+            return result;
+        }
     } else {
         direct::encode_scene_render_pass(runtime, encoder, view, label, timestamp, preserve_depth);
     }
-    end(runtime, encoder, mode);
-    Ok(())
+    end(runtime, encoder, mode)
 }
 pub(super) fn submit(
     runtime: &mut Forge3DRuntime,
     context: &GpuContext,
     encoder: wgpu::CommandEncoder,
     mode: Mode,
-) {
+) -> Result<(), WebError> {
+    runtime.object_pipelines.check_encoding()?;
     context.queue.submit(std::iter::once(encoder.finish()));
     if mode.advances_history() {
         if let Some(scene) = &mut runtime.scene {
@@ -106,6 +118,7 @@ pub(super) fn submit(
             terrain.begin_w08_map(context);
         }
     }
+    Ok(())
 }
 
 #[cfg(test)]

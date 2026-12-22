@@ -27,6 +27,15 @@ struct PackedMaterial {
     base_color: vec4<f32>,
     surface: vec4<f32>,
     lobes: vec4<f32>,
+    emission: vec4<f32>,
+    texture_factors: vec4<f32>,
+    specular_color: vec4<f32>,
+    optical: vec4<f32>,
+    sheen_layer: vec4f,
+    iridescence: vec4f,
+    attenuation: vec4f,
+    volume_scale: vec4f,
+    diffuse_bump: vec4f,
 };
 struct MaterialUniform {
     material_count: u32,
@@ -41,13 +50,84 @@ struct MaterialUniform {
 @group(1) @binding(5) var<storage, read> forge3d_materials: array<PackedMaterial>;
 @group(1) @binding(6) var<uniform> forge3d_material_meta: MaterialUniform;
 
-// flags bits 0-4: base color, normal, metallic-roughness, occlusion, emissive.
+// Flags 0-4 select textures. Scatter uses bits 5-6 for alpha mode,
+// 7-8 for sidedness, 9 for unlit, and 10-11 for ownership markers.
 @group(2) @binding(0) var forge3d_tex_base_color: texture_2d<f32>;
 @group(2) @binding(1) var forge3d_tex_normal: texture_2d<f32>;
 @group(2) @binding(2) var forge3d_tex_metallic_roughness: texture_2d<f32>;
 @group(2) @binding(3) var forge3d_tex_occlusion: texture_2d<f32>;
 @group(2) @binding(4) var forge3d_tex_emissive: texture_2d<f32>;
 @group(2) @binding(5) var forge3d_tex_sampler: sampler;
+// #if scatter_surface
+@group(2) @binding(6) var forge3d_normal_sampler: sampler;
+@group(2) @binding(7) var forge3d_mr_sampler: sampler;
+@group(2) @binding(8) var forge3d_occlusion_sampler: sampler;
+@group(2) @binding(9) var forge3d_emissive_sampler: sampler;
+@group(2) @binding(10) var forge3d_tex_clearcoat: texture_2d<f32>;
+@group(2) @binding(11) var forge3d_tex_clearcoat_roughness: texture_2d<f32>;
+@group(2) @binding(12) var forge3d_tex_clearcoat_normal: texture_2d<f32>;
+// #if !compact_scatter
+@group(2) @binding(13) var forge3d_tex_specular: texture_2d<f32>;
+@group(2) @binding(14) var forge3d_tex_specular_color: texture_2d<f32>;
+// #endif
+@group(2) @binding(15) var forge3d_clearcoat_sampler: sampler;
+@group(2) @binding(16) var forge3d_clearcoat_roughness_sampler: sampler;
+@group(2) @binding(17) var forge3d_clearcoat_normal_sampler: sampler;
+// #if !compact_scatter
+@group(2) @binding(18) var forge3d_specular_sampler: sampler;
+@group(2) @binding(19) var forge3d_specular_color_sampler: sampler;
+// #endif
+// #endif
+// #if transmission
+@group(0) @binding(2) var forge3d_opaque_scene: texture_2d<f32>;
+@group(2) @binding(20) var forge3d_tex_transmission: texture_2d<f32>;
+@group(2) @binding(21) var forge3d_transmission_sampler: sampler;
+
+fn forge3d_sample_transmission(material: PackedMaterial, uv: vec2f) -> f32 {
+    let sampled = textureSample(forge3d_tex_transmission, forge3d_transmission_sampler, uv).r;
+    return material.specular_color.w * select(1.0, sampled, (material.flags & (1u << 21u)) != 0u);
+}
+
+fn forge3d_transmission_mip(uv: vec2f, level: i32) -> vec3f {
+    let size = vec2f(textureDimensions(forge3d_opaque_scene, level));
+    let limit = vec2i(size) - vec2i(1);
+    let pixel = uv * size - vec2f(0.5);
+    let a = clamp(vec2i(floor(pixel)), vec2i(0), limit);
+    let b = clamp(vec2i(floor(pixel)) + vec2i(1), vec2i(0), limit);
+    let w = fract(pixel);
+    let top = mix(textureLoad(forge3d_opaque_scene, a, level).rgb,
+                  textureLoad(forge3d_opaque_scene, vec2i(b.x, a.y), level).rgb, w.x);
+    let bottom = mix(textureLoad(forge3d_opaque_scene, vec2i(a.x, b.y), level).rgb,
+                     textureLoad(forge3d_opaque_scene, b, level).rgb, w.x);
+    return mix(top, bottom, w.y);
+}
+
+fn forge3d_transmitted_background(pixel: vec2f, roughness: f32) -> vec3f {
+    if roughness <= 0.0 { return textureLoad(forge3d_opaque_scene, vec2i(pixel), 0).rgb; }
+    let maximum = i32(textureNumLevels(forge3d_opaque_scene)) - 1;
+    if roughness >= 1.0 { return textureLoad(forge3d_opaque_scene, vec2i(0), maximum).rgb; }
+    let uv = pixel / vec2f(textureDimensions(forge3d_opaque_scene));
+    let lod = roughness * f32(maximum);
+    let lower = i32(floor(lod));
+    let upper = min(lower + 1, maximum);
+    return mix(forge3d_transmission_mip(uv, lower), forge3d_transmission_mip(uv, upper), fract(lod));
+}
+
+fn gltf_volume_radiance(position: vec3f, pixel: vec2f, v: vec3f, n: vec3f, ior: f32,
+    roughness: f32, thickness: f32, scale: vec3f, attenuation: vec4f) -> vec3f {
+    let blur = roughness * clamp(2.0 * (ior - 1.0), 0.0, 1.0);
+    if thickness <= 0.0 { return forge3d_transmitted_background(pixel, blur); }
+    let ray = refract(-v, n, 1.0 / ior) * thickness * scale;
+    let exit_clip = camera.view_projection * vec4f(position + ray, 1.0);
+    let uv = clamp(exit_clip.xy / exit_clip.w * vec2f(.5,-.5) + .5, vec2f(0.0), vec2f(1.0));
+    let size = vec2f(textureDimensions(forge3d_opaque_scene));
+    var radiance = forge3d_transmitted_background(clamp(uv * size, vec2f(.5), size - .5), blur);
+    if attenuation.w > 0.0 && length(ray) > 0.0 {
+        radiance *= pow(attenuation.rgb, vec3f(length(ray) / attenuation.w));
+    }
+    return radiance;
+}
+// #endif
 
 fn forge3d_material(index: u32) -> PackedMaterial {
     if (index < forge3d_material_meta.material_count) {
@@ -126,7 +206,48 @@ fn forge3d_radial_falloff(
     return falloff;
 }
 
+struct Forge3dTextureCoordinates {
+    normal_mr: vec4f,
+    occlusion_emissive: vec4f,
+    clearcoat_roughness: vec4f,
+    clearcoat_normal: vec4f,
+    specular: vec4f,
+    sheen: vec4f,
+    film: vec4f,
+    volume_anisotropy: vec4f,
+    relief: vec4f,
+}
+
+fn forge3d_texture_coordinates(uv: vec2f) -> Forge3dTextureCoordinates {
+    let pair = vec4f(uv, uv);
+    return Forge3dTextureCoordinates(pair, pair, pair, pair, pair, pair, pair, pair, pair);
+}
+
+// #if scatter_layers
+fn forge3d_apply_clearcoat(base: vec3f, coat: vec2f, normal: vec3f, view: vec3f, light: vec3f) -> vec3f {
+    if coat.x <= 0.0 { return base; }
+    let half_dir = forge3d_safe_direction(view + light);
+    let nh = max(dot(normal, half_dir), 0.0);
+    let vh = max(dot(view, half_dir), 0.0);
+    let fresnel = coat.x * (0.04 + 0.96 * pow(1.0 - vh, 5.0));
+    let a2 = pow(max(coat.y, 0.0525), 4.0);
+    let denom = nh * nh * (a2 - 1.0) + 1.0;
+    let distribution = a2 / max(3.14159265 * denom * denom, 1e-8);
+    let visibility = 0.25 / max(vh * vh, 1e-5);
+    let coat_light = fresnel * distribution * visibility * max(dot(normal, light), 0.0);
+    return base * (1.0 - fresnel) + vec3f(coat_light);
+}
+// #endif
+
 fn forge3d_evaluate_lighting(
+    vertex_color: vec3f, world_position: vec3f, surface_normal: vec3f, view_direction: vec3f,
+    material_index: u32, uv: vec2f, tangent: vec4f, view_depth: f32,
+) -> vec3f {
+    return forge3d_evaluate_textured_lighting(vertex_color, world_position, surface_normal, view_direction,
+        material_index, uv, tangent, view_depth, forge3d_texture_coordinates(uv), vec2f(0.0), true);
+}
+
+fn forge3d_evaluate_textured_lighting(
     vertex_color: vec3<f32>,
     world_position: vec3<f32>,
     surface_normal: vec3<f32>,
@@ -135,8 +256,20 @@ fn forge3d_evaluate_lighting(
     uv: vec2<f32>,
     tangent: vec4<f32>,
     view_depth: f32,
+    coords: Forge3dTextureCoordinates,
+    fragment_position: vec2f,
+    front: bool,
 ) -> vec3<f32> {
     let material = forge3d_material(material_index);
+    var specular_factor = material.emission.w;
+    var specular_color = material.specular_color.rgb;
+    let ior = material.optical.x;
+    let reflectance = forge3d_dielectric_reflectance(ior);
+    // #if transmission
+    let transmission = forge3d_sample_transmission(material, coords.clearcoat_normal.zw);
+    // #else
+    let transmission = 0.0;
+    // #endif
     // #if tex_base
     let tex_base = textureSample(
         forge3d_tex_base_color,
@@ -147,30 +280,71 @@ fn forge3d_evaluate_lighting(
     // #if tex_normal
     let tex_normal = textureSample(
         forge3d_tex_normal,
+        // #if scatter_surface
+        forge3d_normal_sampler,
+        // #else
         forge3d_tex_sampler,
-        uv,
+        // #endif
+        coords.normal_mr.xy,
     );
     // #endif
     // #if tex_metallic_roughness
     let tex_mr = textureSample(
         forge3d_tex_metallic_roughness,
+        // #if scatter_surface
+        forge3d_mr_sampler,
+        // #else
         forge3d_tex_sampler,
-        uv,
+        // #endif
+        coords.normal_mr.zw,
     );
     // #endif
     // #if tex_occlusion
     let tex_occlusion = textureSample(
         forge3d_tex_occlusion,
+        // #if scatter_surface
+        forge3d_occlusion_sampler,
+        // #else
         forge3d_tex_sampler,
-        uv,
+        // #endif
+        coords.occlusion_emissive.xy,
     );
     // #endif
     // #if tex_emissive
     let tex_emissive = textureSample(
         forge3d_tex_emissive,
+        // #if scatter_surface
+        forge3d_emissive_sampler,
+        // #else
         forge3d_tex_sampler,
-        uv,
+        // #endif
+        coords.occlusion_emissive.zw,
     );
+    // #endif
+    // #if scatter_layers
+    // Implicit gradients and explicit derivatives need uniform control flow,
+    // including on either side of the unlit material's early return.
+    let coat_weight = textureSample(forge3d_tex_clearcoat, forge3d_clearcoat_sampler, coords.clearcoat_roughness.xy).r;
+    let coat_roughness = textureSample(forge3d_tex_clearcoat_roughness, forge3d_clearcoat_roughness_sampler, coords.clearcoat_roughness.zw).g;
+    let coat_tex_normal = textureSample(forge3d_tex_clearcoat_normal, forge3d_clearcoat_normal_sampler, coords.clearcoat_normal.xy).xyz;
+    // #if !compact_scatter
+    let tex_specular = textureSample(forge3d_tex_specular, forge3d_specular_sampler, coords.specular.xy).a;
+    let tex_specular_color = textureSample(forge3d_tex_specular_color, forge3d_specular_color_sampler, coords.specular.zw).rgb;
+    if (material.flags & (1u << 19u)) != 0u { specular_factor *= tex_specular; }
+    if (material.flags & (1u << 20u)) != 0u { specular_color *= tex_specular_color; }
+    // #endif
+    let diffuse_roughness = material.diffuse_bump.x * gltf_sample_map(material.flags, 6u, coords.relief.xy).r;
+    let bump_gradient = material.diffuse_bump.y * gltf_bump_gradient(material.flags, coords.relief.zw);
+    let map_sheen_color = gltf_sample_map(material.flags,0u,coords.sheen.xy);
+    let map_sheen_roughness = gltf_sample_map(material.flags,1u,coords.sheen.zw);
+    let map_film_weight = gltf_sample_map(material.flags,2u,coords.film.xy);
+    let map_film_thickness = gltf_sample_map(material.flags,3u,coords.film.zw);
+    let map_anisotropy = gltf_sample_map(material.flags,4u,coords.volume_anisotropy.xy);
+    let map_thickness = gltf_sample_map(material.flags,5u,coords.volume_anisotropy.zw);
+    let pos_dx = dpdx(world_position);
+    let pos_dy = dpdy(world_position);
+    let uv_dx = dpdx(coords.clearcoat_normal.xy);
+    let uv_dy = dpdy(coords.clearcoat_normal.xy);
     // #endif
     var base_color = vertex_color * material.base_color.rgb;
     // #if tex_base
@@ -178,6 +352,7 @@ fn forge3d_evaluate_lighting(
         base_color = base_color * tex_base.rgb;
     }
     // #endif
+    if ((material.flags & 512u) != 0u) { return base_color; }
     var n = forge3d_safe_direction(surface_normal);
     // #if tex_normal
     if ((material.flags & 2u) != 0u) {
@@ -185,7 +360,7 @@ fn forge3d_evaluate_lighting(
         let t = forge3d_safe_direction(tangent.xyz);
         let bitangent = cross(n, t) * tangent.w;
         n = forge3d_safe_direction(
-            t * mapped.x + bitangent * mapped.y + n * mapped.z,
+            t * mapped.x * material.texture_factors.x + bitangent * mapped.y * material.texture_factors.y + n * mapped.z,
         );
     }
     // #endif
@@ -197,6 +372,46 @@ fn forge3d_evaluate_lighting(
     }
     // #endif
     let v = forge3d_safe_direction(view_direction);
+    // #if scatter_layers
+    n = gltf_bump_normal(n, pos_dx, -pos_dy, front, bump_gradient);
+    let layered_coat = (material.flags & 32768u) != 0u;
+    var sheen = material.sheen_layer;
+    sheen = vec4f(sheen.rgb * map_sheen_color.rgb,
+        max(.07,sheen.w * map_sheen_roughness.a));
+    let film_thickness = mix(material.iridescence.z,material.iridescence.w,map_film_thickness.g);
+    let film_weight = select(0.0, material.iridescence.x * map_film_weight.r, film_thickness > 0.0);
+    let f0 = forge3d_weighted_f0(base_color, surface.x, specular_factor, specular_color, reflectance);
+    let grazing = forge3d_grazing_weight(surface.x, specular_factor);
+    var film = f0;
+    if film_weight > 0.0 {
+        film = film_reflectance(f0, clamp(dot(n,v),0.0,1.0), material.iridescence.y, film_thickness);
+    }
+    let tangent_dir = forge3d_safe_direction(tangent.xyz - n * dot(n,tangent.xyz));
+    let bitangent = cross(n,tangent_dir) * tangent.w;
+    let rotation = material.optical.y;
+    let polar = map_anisotropy;
+    let rg = polar.rg * 2.0 - 1.0;
+    let authored_axis = select(vec2f(1,0), rg / max(length(rg),1e-6), (material.flags & (1u << 26u)) != 0u);
+    let axis = mat2x2f(vec2f(cos(rotation),sin(rotation)), vec2f(-sin(rotation),cos(rotation))) * authored_axis;
+    let layers = Forge3dLobes(sheen, film, film_weight, diffuse_roughness, max(material.lobes.y * polar.b,0.0),
+        tangent_dir*axis.x + bitangent*axis.y, bitangent*axis.x - tangent_dir*axis.y);
+    var coat = vec2f(select(0.0, surface.w, layered_coat), material.lobes.z);
+    var coat_normal = forge3d_safe_direction(surface_normal);
+    if layered_coat {
+        surface.w = 0.0;
+        coat.x *= select(1.0, coat_weight, (material.flags & 4096u) != 0u);
+        coat.y *= select(1.0, coat_roughness, (material.flags & 8192u) != 0u);
+        if ((material.flags & 16384u) != 0u) {
+            let perpendicular_y = cross(pos_dy, coat_normal);
+            let perpendicular_x = cross(coat_normal, pos_dx);
+            let t = perpendicular_y * uv_dx.x + perpendicular_x * uv_dy.x;
+            let b = perpendicular_y * uv_dx.y + perpendicular_x * uv_dy.y;
+            let scale = inverseSqrt(max(max(dot(t, t), dot(b, b)), 1e-20));
+            let mapped = coat_tex_normal * 2.0 - vec3f(1.0);
+            coat_normal = forge3d_safe_direction((t * mapped.x + b * mapped.y) * scale * material.lobes.w + coat_normal * mapped.z);
+        }
+    }
+    // #endif
     let shadow_visibility = forge3d_shadow_visibility(world_position, n, view_depth);
     var shadow_caster_consumed = false;
     var direct = vec3<f32>(0.0);
@@ -219,7 +434,7 @@ fn forge3d_evaluate_lighting(
                 finite_light = false;
                 let to_light = forge3d_safe_direction(-light.direction_inner_cos.xyz);
                 let lambert = max(dot(n, to_light), 0.0);
-                contribution = forge3d_eval_brdf(
+                var base_brdf = forge3d_eval_brdf(
                     material.effective_brdf,
                     base_color,
                     surface,
@@ -227,7 +442,20 @@ fn forge3d_evaluate_lighting(
                     n,
                     v,
                     to_light,
-                ) * color_intensity * lambert;
+                    specular_factor,
+                    specular_color,
+                    reflectance,
+                    transmission,
+                );
+                // #if scatter_layers
+                base_brdf = gltf_layered_brdf(base_brdf,layers,base_color,surface.x,surface.y,n,v,to_light,f0,grazing,transmission);
+                // #endif
+                contribution = base_brdf * color_intensity * lambert;
+                // #if scatter_layers
+                if coat.x > 0.0 {
+                    contribution = forge3d_apply_clearcoat(base_brdf * lambert, coat, coat_normal, v, to_light) * color_intensity;
+                }
+                // #endif
                 if (!shadow_caster_consumed && light.casts_shadow != 0u) {
                     shadow_caster_consumed = true;
                     contribution = contribution * shadow_visibility;
@@ -264,7 +492,7 @@ fn forge3d_evaluate_lighting(
                     falloff = falloff * t * t * (3.0 - 2.0 * t);
                 }
                 let lambert = max(dot(n, to_light), 0.0);
-                contribution = forge3d_eval_brdf(
+                var base_brdf = forge3d_eval_brdf(
                     material.effective_brdf,
                     base_color,
                     surface,
@@ -272,7 +500,20 @@ fn forge3d_evaluate_lighting(
                     n,
                     v,
                     to_light,
-                ) * color_intensity * lambert * falloff;
+                    specular_factor,
+                    specular_color,
+                    reflectance,
+                    transmission,
+                );
+                // #if scatter_layers
+                base_brdf = gltf_layered_brdf(base_brdf,layers,base_color,surface.x,surface.y,n,v,to_light,f0,grazing,transmission);
+                // #endif
+                contribution = base_brdf * color_intensity * lambert * falloff;
+                // #if scatter_layers
+                if coat.x > 0.0 {
+                    contribution = forge3d_apply_clearcoat(base_brdf * lambert, coat, coat_normal, v, to_light) * color_intensity * falloff;
+                }
+                // #endif
             }
             // #endif
             // #if light_rect
@@ -354,7 +595,7 @@ fn forge3d_evaluate_lighting(
                     }
                     rect_term = accumulated / max(sampled, 1.0);
                 }
-                contribution = forge3d_eval_brdf(
+                var area_brdf = forge3d_eval_brdf(
                     material.effective_brdf,
                     base_color,
                     surface,
@@ -362,7 +603,16 @@ fn forge3d_evaluate_lighting(
                     n,
                     v,
                     forge3d_safe_direction(-to_fragment),
-                ) * color_intensity * rect_term;
+                    specular_factor,
+                    specular_color,
+                    reflectance,
+                    transmission,
+                );
+                // #if scatter_layers
+                area_brdf = gltf_layered_brdf(area_brdf,layers,base_color,surface.x,surface.y,n,v,
+                    forge3d_safe_direction(-to_fragment),f0,grazing,transmission);
+                // #endif
+                contribution = area_brdf * color_intensity * rect_term;
             }
             // #else
             default: {
@@ -387,28 +637,70 @@ fn forge3d_evaluate_lighting(
         direct = direct + max(contribution, vec3<f32>(0.0));
     }
     // #if ibl
-    let ibl_ambient = forge3d_eval_ibl(n, v, base_color, surface.x, surface.y);
-    var ambient = select(base_color * 0.08, ibl_ambient, forge3d_ibl.enabled != 0u);
+    // #if scatter_layers
+    var reflection_normal = n;
+    if layers.anisotropy > 0.0 {
+        let bent = forge3d_safe_direction(cross(cross(layers.bitangent, v), layers.bitangent));
+        reflection_normal = forge3d_safe_direction(mix(bent,n,pow(1.0 - layers.anisotropy*(1.0-surface.y),4.0)));
+    }
+    let ibl_ambient = forge3d_layered_ibl(n,v,base_color,surface.x,surface.y,specular_factor,specular_color,
+        reflectance,transmission,reflection_normal,film,film_weight,sheen, gltf_rough_albedo(base_color, diffuse_roughness, abs(dot(n,v))),
+        (material.flags & (1u << 30u)) != 0u);
     // #else
-    var ambient = base_color * 0.08;
+    let ibl_ambient = forge3d_eval_ibl(n, v, base_color, surface.x, surface.y, specular_factor, specular_color, reflectance, transmission);
+    // #endif
+    let material_ibl = forge3d_ibl.enabled != 0u && (forge3d_ibl.pad0.x == 0u || (material.flags & 131072u) != 0u);
+    var ambient = select(base_color * (0.08 * (1.0 - transmission)), ibl_ambient, material_ibl);
+    // #if scatter_layers
+    if coat.x > 0.0 && material_ibl {
+        let nv = max(dot(coat_normal, v), 0.0);
+        let fresnel = coat.x * (0.04 + 0.96 * pow(1.0 - nv, 5.0));
+        ambient = ambient * (1.0 - fresnel)
+            + coat.x * forge3d_eval_ibl(coat_normal, v, vec3f(0.0), 0.0, coat.y, 1.0, vec3f(1.0), 0.04, 0.0);
+    }
+    // #endif
+    // #else
+    var ambient = base_color * (0.08 * (1.0 - transmission));
     // #endif
     // #if tex_occlusion
     if ((material.flags & 8u) != 0u) {
-        ambient = ambient * tex_occlusion.r;
+        ambient = ambient * mix(1.0, tex_occlusion.r, material.texture_factors.z);
     }
     // #endif
     // #if probes
     let local = local_probe_lighting(world_position, n, v, surface.y);
-    let local_fresnel = mix(vec3<f32>(0.04), base_color, surface.x);
-    ambient = mix(ambient, base_color * local.irradiance * (1.0 - surface.x), local.weight);
+    let local_fresnel = forge3d_weighted_f0(base_color, surface.x, specular_factor, specular_color, reflectance);
+    ambient = mix(ambient, base_color * local.irradiance * (1.0 - surface.x) * (1.0 - transmission), local.weight);
     ambient = ambient + local.reflection * local_fresnel * local.reflection_weight;
     // #endif
     var result = (ambient + direct) * max(forge3d_lighting.exposure, 0.0);
+    // #if transmission
+    let dielectric_f0 = min(specular_color * reflectance, vec3f(1.0));
+    let fresnel = specular_factor * forge3d_schlick(abs(dot(n, v)), dielectric_f0);
+    let through = transmission * (1.0 - surface.x) * (vec3f(1.0) - fresnel);
+    // #if scatter_layers
+    let thickness = material.optical.z * map_thickness.g;
+    // #else
+    let thickness = material.optical.z;
+    // #endif
+    var radiance = gltf_volume_radiance(world_position,fragment_position,v,n,ior,surface.y,thickness,
+        material.volume_scale.xyz,material.attenuation);
+    if material.optical.w > 0.0 && thickness > 0.0 {
+        let spread = (ior-1.0) * .025 * material.optical.w;
+        radiance.r = gltf_volume_radiance(world_position,fragment_position,v,n,max(1.0,ior-spread),surface.y,thickness,
+            material.volume_scale.xyz,material.attenuation).r;
+        radiance.b = gltf_volume_radiance(world_position,fragment_position,v,n,ior+spread,surface.y,thickness,
+            material.volume_scale.xyz,material.attenuation).b;
+    }
+    result += through * base_color * radiance;
+    // #endif
+    var emission = material.emission.rgb;
     // #if tex_emissive
     if ((material.flags & 16u) != 0u) {
-        result = result + tex_emissive.rgb;
+        emission = tex_emissive.rgb * select(vec3<f32>(1.0), emission, (material.flags & 262144u) != 0u);
     }
     // #endif
+    result = result + emission;
     if (debug_hit) {
         result = mix(result, vec3<f32>(1.0, 0.0, 1.0), 0.75);
     }
@@ -444,12 +736,16 @@ fn forge3d_surface_normal(
     let material = forge3d_material(material_index);
     var n = forge3d_safe_direction(surface_normal);
     // #if tex_normal
+    // #if scatter_surface
+    let tex_normal = textureSample(forge3d_tex_normal, forge3d_normal_sampler, uv);
+    // #else
     let tex_normal = textureSample(forge3d_tex_normal, forge3d_tex_sampler, uv);
+    // #endif
     if ((material.flags & 2u) != 0u) {
         let mapped = tex_normal.xyz * 2.0 - vec3<f32>(1.0);
         let t = forge3d_safe_direction(tangent.xyz);
         let bitangent = cross(n, t) * tangent.w;
-        n = forge3d_safe_direction(t * mapped.x + bitangent * mapped.y + n * mapped.z);
+        n = forge3d_safe_direction(t * mapped.x * material.texture_factors.x + bitangent * mapped.y * material.texture_factors.y + n * mapped.z);
     }
     // #endif
     return n;

@@ -118,6 +118,7 @@ impl PostFxConfig {
                 "uncharted2",
                 "exposure",
                 "display",
+                "aces-fitted",
             ]
             .contains(&e.operator.as_str())
             {
@@ -221,7 +222,7 @@ impl PostFxConfig {
                     check(1, 0.0001, 65504., false)?;
                     check(2, 0., 4., false)?;
                     check(3, 0., 1., false)?;
-                    check(5, 0., 6., true)?;
+                    check(5, 0., 7., true)?;
                     if e.params[2] > 0. && e.params[2] < 0.1 {
                         return Err(invalid("gamma must be 0 or >= 0.1"));
                     }
@@ -233,6 +234,7 @@ impl PostFxConfig {
                         "uncharted2",
                         "exposure",
                         "display",
+                        "aces-fitted",
                     ][e.params[5] as usize];
                     if expected != e.operator {
                         return Err(invalid("tonemap operator lane mismatch"));

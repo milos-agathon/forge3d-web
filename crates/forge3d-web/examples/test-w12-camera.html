@@ -145,9 +145,10 @@ function depthSquare(id, y, half, color) {
 }
 function commitZeroBias(runtime, scene, layers, terrain) {
     scene.setVectorLayers(layers);
-    const snapshot = scene.snapshot(), packet = compileVectorPacket(layers, terrain);
-    // Public styles enforce a positive minimum bias. This diagnostic control
-    // removes bias in the compiled vertices to isolate projection precision.
+    const snapshot = scene.snapshot(), compiled = compileVectorPacket(layers, terrain);
+    // Each iteration yields fresh rows. Keep this tiny control's rows so the
+    // renderer and the source diagnostics see the same zero-bias vertices.
+    const packet = { ...compiled, vertices: Array.from(compiled.vertices) };
     for (const vertex of packet.vertices) vertex[28] = 0;
     registerSceneVectorPacket(snapshot, snapshot.revision, packet);
     runtime.setScene(snapshot);

@@ -5,7 +5,7 @@ struct Params { vp:mat4x4<f32>, viewport:vec4<f32>, eye:vec4<f32>, forward:vec4<
 @group(0) @binding(2) var atlas:texture_2d<f32>;
 @group(0) @binding(3) var atlas_sampler:sampler;
 struct Out { @builtin(position) clip:vec4<f32>, @location(0) color:vec4<f32>, @location(1) uv:vec4<f32>, @location(2) world:vec3<f32>, @location(3) @interpolate(flat) tags:vec4<u32>, @location(4) @interpolate(flat) opaque:u32 };
-// Pass classification uses source alpha, not perspective interpolation of 1.0.
+// Classify passes using source alpha.
 @vertex fn vs(@builtin(vertex_index) index:u32)->Out {let v=vertices[index];return Out(v.clip,v.color,v.uv,v.world.xyz,v.tags,select(0u,1u,v.color.a>=1.0));}
 fn coverage(v:Out)->vec4<f32> {
  var color=v.color;if(v.opaque!=0u){color.a=1.0;}let shape=v.tags.y;var distance=-1.0;
@@ -17,7 +17,7 @@ fn coverage(v:Out)->vec4<f32> {
  let aa=max(fwidth(distance),.0001);color.a*=1.0-smoothstep(-aa,aa,distance);
  if(shape==5u){color*=textureSample(atlas,atlas_sampler,v.uv.zw);}
  if(shape==6u){let z=sqrt(max(0.0,1.0-dot(v.uv.xy,v.uv.xy)));color=vec4<f32>(color.rgb*(.25+.75*z),color.a);}
- if(color.a<=.01){discard;}return color;
+ if(color.a<=select(.01,0.,shape==0u&&v.uv.y>.5)){discard;}return color;
 }
 struct Weighted { @location(0) accum:vec4<f32>, @location(1) reveal:vec4<f32> };
 @fragment fn fs_opaque(v:Out)->@location(0) vec4<f32>{if(v.opaque==0u){discard;}let c=coverage(v);return vec4<f32>(c.rgb*c.a,c.a);}

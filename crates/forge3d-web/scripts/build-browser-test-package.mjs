@@ -214,7 +214,7 @@ try {
     const retainedFixture = join(evidenceDirectory, "consumer-fixture");
     mkdirSync(retainedFixture, { recursive: true });
     mkdirSync(join(retainedFixture, 'examples'), { recursive: true });
-    for (const file of ['pointcloud-tiles.html', 'w16-pointcloud.js', 'w16-worker.js'])
+    for (const file of ['pointcloud-tiles.html', 'w16-pointcloud.js', 'w16-worker.js', 'object-pipelines.js'])
       writeFileSync(join(retainedFixture, 'examples', file), readFileSync(join(packageRoot, 'examples', file), 'utf8')
         .replaceAll('../dist/', '../node_modules/@forge3d/web/dist/'));
     for (const file of [
@@ -229,6 +229,7 @@ try {
       "test-w07-package.html",
       "test-w08-package.html",
       "test-w08-cog-worker.js",
+      "object-pipelines.js",
       ...(w11Only ? ["test-w11-postfx.html", "test-w11-worker.js"] : []),
       ...(w10Only ? ["test-w10.html", "test-w10-native.html", "w10-acceptance.js", "test-w10-worker.js", "w10-native-probes.js", "w10-reflection-metrics.js", "w10-runtime-sky.wgsl", "w10-runtime-effects.wgsl", "w10-runtime-payload.rs", "w10-capture-identity.rs"] : []),
     ]) {

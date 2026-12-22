@@ -5,7 +5,12 @@ export interface ScatterMesh {
   indices: Uint32Array;
   /** W15 optional mesh texture coordinates and handed tangents. */
   uvs?: Float32Array;
+  /** Eight UV pairs per vertex for normal, MR, AO, emissive, coat, coat roughness, coat normal, and a reserved pair. */
+  /** Packed UVs per vertex. The 20-float form adds specular strength and colour UVs at offsets 16 and 18. */
+  textureUvs?: Float32Array;
   tangents?: Float32Array;
+  /** Optional per-vertex linear RGBA, multiplied by the batch color. */
+  colors?: Float32Array;
 }
 export interface ScatterLevel { mesh: ScatterMesh; maxDistance?: number }
 export interface ScatterWindInput {

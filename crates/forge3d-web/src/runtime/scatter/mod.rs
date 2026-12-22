@@ -1,20 +1,26 @@
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 mod allocation;
+pub(super) mod cache;
+use cache::Key;
 mod draw;
 mod pipeline;
+pub(super) mod pick;
 mod prepare;
 mod shader;
+mod transmission;
 use crate::error::{Forge3DErrorCode, WebError};
 use crate::runtime::{
     offline::CapturePass, scene::LitVertex, shader_variants::ShaderFeatures, Forge3DRuntime,
 };
 pub(super) use allocation::build;
-use draw::{draw, fallback, group, pipelines};
+use draw::{draw, fallback, group};
 use forge3d_core::{
     gpu::GpuContext,
+    materials::{MaterialAlpha, MaterialState},
     memory::MemoryCategory,
     terrain_scatter::{ScatterBatch, ScatterMesh, ScatterStats},
 };
+pub(super) use transmission::{OpticalTarget, ScatterLayer, TransmissionBackdrop};
 use wgpu::util::DeviceExt;
 pub(super) const KEY: &str = "scatter:buffers";
 pub(super) const TEXTURES_KEY: &str = "scatter:textures";
@@ -87,6 +93,8 @@ struct Draw {
     index: wgpu::Buffer,
     instances: wgpu::Buffer,
     settings: wgpu::Buffer,
+    texture_uvs: wgpu::Buffer,
+    texture_uv_lanes: u32,
     group: wgpu::BindGroup,
     index_count: u32,
     count: u32,
@@ -107,11 +115,8 @@ pub(super) struct ScatterResources {
     fallback_pages: wgpu::TextureView,
     features: ShaderFeatures,
     format: wgpu::TextureFormat,
-    pipeline: wgpu::RenderPipeline,
-    capture_shader: wgpu::ShaderModule,
-    primary: std::cell::OnceCell<wgpu::RenderPipeline>,
-    surface: std::cell::OnceCell<wgpu::RenderPipeline>,
-    shadow: std::cell::RefCell<Option<(wgpu::DepthBiasState, wgpu::RenderPipeline)>>,
+    transmission: transmission::Transmission,
+    uses_transparency: bool,
     pub stats: ScatterStats,
     pub memory: MemoryReport,
 }
@@ -121,9 +126,6 @@ pub(super) fn invalid(message: impl Into<String>) -> WebError {
 pub(super) fn parse(value: wasm_bindgen::JsValue) -> Result<Vec<ScatterBatch>, WebError> {
     let batches: Vec<ScatterBatch> =
         serde_wasm_bindgen::from_value(value).map_err(|e| invalid(format!("scatter: {e}")))?;
-    if batches.len() > 256 {
-        return Err(invalid("scatter batch count exceeds 256"));
-    }
     if batches
         .iter()
         .map(|b| b.transforms.len() / 16)
@@ -142,13 +144,23 @@ pub(super) fn parse(value: wasm_bindgen::JsValue) -> Result<Vec<ScatterBatch>, W
 pub(super) fn set(
     runtime: &mut Forge3DRuntime,
     value: wasm_bindgen::JsValue,
+    ranges: wasm_bindgen::JsValue,
 ) -> Result<(), WebError> {
     let inputs = parse(value)?;
+    let owners:Vec<Vec<(u32,u32)>> = if ranges.is_undefined() { vec![] } else {
+        serde_wasm_bindgen::from_value(ranges).map_err(|e| invalid(e.to_string()))?
+    };
+    pick::validate_ranges(&inputs, &owners)?;
+    let materials = &runtime
+        .lighting
+        .as_ref()
+        .ok_or_else(|| invalid("scatter requires lighting resources"))?
+        .material_state;
     let mut memory = runtime.memory.clone();
     if let Some(fx) = &runtime.postfx {
         let blend = inputs
             .iter()
-            .any(|b| b.color[3] < 1. || b.terrain_blend.enabled);
+            .any(|batch| transparent_batch(batch, materials));
         memory.replace(
             super::postfx::KEY,
             MemoryCategory::Textures,
@@ -164,15 +176,46 @@ pub(super) fn set(
     let resources = build(
         runtime,
         inputs,
+        &owners,
         &runtime
             .scene
             .as_ref()
             .map_or_else(Vec::new, |s| s.capture_ids()),
+        materials,
         &mut memory,
     )?;
     runtime.scatter = resources;
     runtime.memory = memory;
     Ok(())
+}
+
+fn scatter_material<'a>(
+    batch: &ScatterBatch,
+    materials: &'a MaterialState,
+) -> Option<&'a forge3d_core::materials::Material> {
+    materials
+        .slots
+        .iter()
+        .find(|slot| slot.index == batch.material_index)
+        .or_else(|| materials.slots.iter().find(|slot| slot.index == 0))
+        .map(|slot| &slot.material)
+}
+fn blend_without_depth(batch: &ScatterBatch, materials: &MaterialState) -> bool {
+    scatter_material(batch, materials).is_some_and(|material| {
+        material.raster.alpha == MaterialAlpha::Blend && material.raster.coverage_marker.is_none()
+    })
+}
+fn transmissive(batch: &ScatterBatch, materials: &MaterialState) -> bool {
+    // The metallic texture can make pixels dielectric even at a metallic factor of one.
+    scatter_material(batch, materials).is_some_and(|material| {
+        material.raster.transmission_factor > 0.0
+            && !material.raster.unlit
+            && material.raster.coverage_marker.is_none()
+    })
+}
+
+fn transparent_batch(batch: &ScatterBatch, materials: &MaterialState) -> bool {
+    blend_without_depth(batch, materials) || batch.color[3] < 1.0 || batch.terrain_blend.enabled
 }
 pub(super) fn prepare(
     runtime: &mut Forge3DRuntime,

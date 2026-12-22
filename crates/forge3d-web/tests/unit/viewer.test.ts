@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type CameraInput,
   Forge3DError,
+  Forge3DRuntime,
   type Forge3DRuntimeCapabilities,
   type Forge3DRuntimeOptions,
   type ResizeInput,
@@ -19,6 +20,7 @@ import {
   Forge3DViewer,
   setViewerRuntimeFactoryForTests,
 } from "../../src-ts/viewer.js";
+import { deferred } from "./deferred.js";
 
 class FakeRuntime {
   disposed = false;
@@ -598,6 +600,138 @@ describe("Forge3DViewer", () => {
       }),
     ).toThrowError(expect.objectContaining({ code: "INVALID_INPUT" }));
     expect(runtime.terrainCalls).toBe(0);
+  });
+
+  function coldRuntime() {
+    const gate = deferred<void>();
+    const runtime = Object.assign(new FakeRuntime(), {
+      renderSubmitted: false,
+      prepareObjectPipelines: vi.fn(() => ({ generation: 1, pending: 1, ready: gate.promise })),
+    });
+    return { runtime, gate };
+  }
+
+  it("redraws a declined idle frame once when object pipelines settle", async () => {
+    const { runtime, gate } = coldRuntime();
+    const viewer = await createViewer(runtime);
+    rafCallbacks.shift()!(0);
+    expect(rafCallbacks).toHaveLength(0);
+    viewer.render();
+    rafCallbacks.shift()!(1);
+    const requests = viewer.getDiagnostics().renderRequests;
+    runtime.renderSubmitted = true;
+    gate.resolve();
+    await gate.promise;
+    expect(viewer.getDiagnostics().renderRequests).toBe(requests + 1);
+    rafCallbacks.shift()!(2);
+    expect(viewer.getDiagnostics()).toMatchObject({ submittedFrames: 1, skippedFrames: 2 });
+    expect(rafCallbacks).toHaveLength(0);
+    viewer.dispose();
+  });
+
+  it.each(["postfx", "vector"])("defers a viewer frame during %s readback without disposing the runtime", async kind => {
+    // Keep the real capture lease and pipeline preparation guard. Only the
+    // WASM boundary is fake, with a read spanning one animation frame.
+    const read = deferred<void>();
+    const inner = Object.assign(new FakeRuntime(), {
+      clearColor: () => [0, 0, 0, 1],
+      prepareObjectPipelines: vi.fn(),
+      readPostFxIntermediate: () => read.promise,
+      readVectorPickMap: () => read.promise,
+    });
+    const runtime = Reflect.construct(Forge3DRuntime, [inner]) as Forge3DRuntime;
+    setViewerRuntimeFactoryForTests({ create: async () => runtime });
+    const viewer = await Forge3DViewer.create({} as HTMLCanvasElement, { controls: false, resize: false });
+    viewer.render();
+    const result = kind === "postfx" ? viewer.readPostFxIntermediate("glow:composite") : viewer.readVectorPickMap();
+    rafCallbacks.shift()!(0);
+    read.resolve();
+    await expect(result).resolves.toBeUndefined();
+    expect(viewer.status).toBe("ready");
+    expect(inner.prepareObjectPipelines).not.toHaveBeenCalled();
+    expect(rafCallbacks).toHaveLength(1);
+    rafCallbacks.shift()!(1);
+    expect(viewer.getDiagnostics().submittedFrames).toBe(1);
+    expect(rafCallbacks).toHaveLength(0);
+    viewer.dispose();
+  });
+
+  it("preserves the pending redraw if a screenshot occupies its frame", async () => {
+    const { runtime, gate } = coldRuntime();
+    const viewer = await createViewer(runtime);
+    rafCallbacks.shift()!(0);
+    gate.resolve();
+    await gate.promise;
+    const screenshot = viewer.screenshot();
+    rafCallbacks.shift()!(1);
+    expect(runtime.prepareObjectPipelines).toHaveBeenCalledOnce();
+    await screenshot;
+    runtime.renderSubmitted = true;
+    expect(rafCallbacks).toHaveLength(1);
+    rafCallbacks.shift()!(2);
+    expect(viewer.getDiagnostics().submittedFrames).toBe(1);
+    expect(rafCallbacks).toHaveLength(0);
+    viewer.dispose();
+  });
+
+  it("reports a rejected pipeline once without scheduling another frame", async () => {
+    const { runtime, gate } = coldRuntime();
+    const onError = vi.fn();
+    const viewer = await createViewer(runtime, { onError });
+    rafCallbacks.shift()!(0);
+    const error = new Forge3DError("SHADER_COMPILATION_FAILED", "compiler");
+    gate.reject(error);
+    await gate.promise.catch(() => {});
+    expect(onError).toHaveBeenCalledExactlyOnceWith(error);
+    expect(viewer.status).toBe("failed");
+    expect(rafCallbacks).toHaveLength(0);
+    viewer.dispose();
+  });
+
+  it.each(["ready", "failed"])("ignores an old scene's %s job even with identical keys", async outcome => {
+    const { runtime, gate } = coldRuntime();
+    const viewer = await createViewer(runtime);
+    rafCallbacks.shift()!(0);
+    const next = deferred<void>();
+    runtime.prepareObjectPipelines.mockReturnValue({ generation: 1, pending: 1, ready: next.promise });
+    viewer.setTerrain({ width: 2, height: 2, heights: new Float32Array(4) });
+    rafCallbacks.shift()!(1);
+    if (outcome === "failed") gate.reject(Error("retired"));
+    else gate.resolve();
+    await gate.promise.catch(() => {});
+    expect(viewer.status).toBe("ready");
+    expect(rafCallbacks).toHaveLength(0);
+    runtime.renderSubmitted = true;
+    next.resolve();
+    await next.promise;
+    expect(rafCallbacks).toHaveLength(1);
+    viewer.dispose();
+  });
+
+  it("ignores late preparation after device replacement", async () => {
+    const { runtime, gate } = coldRuntime();
+    const replacement = new FakeRuntime();
+    setViewerRuntimeFactoryForTests({ create: async () => runtime.disposed ? replacement : runtime });
+    const viewer = await Forge3DViewer.create({} as HTMLCanvasElement, { controls: false, resize: false });
+    rafCallbacks.shift()!(0);
+    runtime.lose();
+    await vi.waitFor(() => expect(viewer.status).toBe("ready"));
+    rafCallbacks.shift()!(1);
+    expect(replacement.renderCalls).toBe(1);
+    gate.resolve();
+    await gate.promise;
+    expect(rafCallbacks).toHaveLength(0);
+    viewer.dispose();
+  });
+
+  it("does not retry a surface skip with no pipelines pending", async () => {
+    const { runtime } = coldRuntime();
+    runtime.prepareObjectPipelines.mockReturnValue({ generation: 1, pending: 0, ready: Promise.resolve() });
+    const viewer = await createViewer(runtime);
+    rafCallbacks.shift()!(0);
+    await Promise.resolve();
+    expect(rafCallbacks).toHaveLength(0);
+    viewer.dispose();
   });
 
   it("counts native skipped frames without manufacturing submissions", async () => {

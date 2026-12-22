@@ -22,6 +22,7 @@ pub(super) const KEY: &str = "postfx:resources";
 pub(super) const SHADER: &str = concat!(
     include_str!("common.wgsl"),
     include_str!("screen.wgsl"),
+    include_str!("../aces_fitted.wgsl"),
     include_str!("effects.wgsl")
 );
 pub(super) const HZB_SHADER: &str = include_str!("hzb.wgsl");
@@ -138,7 +139,7 @@ pub(super) fn set_config(
         runtime.width,
         runtime.height,
         runtime.environment.is_some(),
-        runtime.scatter.as_ref().is_some_and(|s| s.transparent()),
+        super::shader_variants::capture_uses_half_precision(runtime),
     );
     let mut memory = runtime.memory.clone();
     memory.replace(KEY, MemoryCategory::Textures, bytes)?;
@@ -148,6 +149,21 @@ pub(super) fn set_config(
     Ok(())
 }
 impl Resources {
+    pub(super) fn retire_resize_targets(self) {
+        if let Some(capture) = self.capture {
+            capture.retire_resize_targets();
+        }
+        for target in [self.hzb, self.old_depth, self.old_id] {
+            target.texture.destroy();
+        }
+        for stage in self.stages {
+            stage.output.texture.destroy();
+            if let Some(history) = stage.history {
+                history.texture.destroy();
+            }
+        }
+    }
+
     fn new(
         runtime: &Forge3DRuntime,
         context: &GpuContext,
@@ -334,7 +350,7 @@ pub(super) fn prepare_resize(
         width,
         height,
         runtime.environment.is_some(),
-        runtime.scatter.as_ref().is_some_and(|s| s.transparent()),
+        super::shader_variants::capture_uses_half_precision(runtime),
     );
     Resources::with_size(
         runtime,
@@ -349,9 +365,10 @@ pub(super) fn prepare_resize(
 }
 pub(super) fn report(runtime: &Forge3DRuntime) -> Result<JsValue, WebError> {
     let fx = runtime.postfx.as_ref();
+    let half_precision = super::shader_variants::capture_uses_half_precision(runtime);
     let value = serde_json::json!({"enabled":fx.is_some(),"width":runtime.width,"height":runtime.height,"gpuBytes":fx.map_or(0,|x|x.bytes),"passOrder":fx.map_or_else(Vec::new,|x|{
         let mut names=vec!["gbuffer:primary".to_string(),"gbuffer:surface".into(),"hzb".into()];names.extend(x.stages.iter().map(|s|s.plan.label.clone()));names.push("output:srgb".into());names.push("overlay".into());names
-    }),"colorFormat":"rgba16float","gbufferFormat":if runtime.scatter.as_ref().is_some_and(|s|s.transparent()) {"rgba16float"} else {"rgba32float"},"depthFormat":"r32float","sampling":"texture-load","outputEncoding":"srgb","historyValid":fx.is_some_and(|x|x.temporal.frames>0),"historyFrames":fx.map_or(0,|x|x.temporal.frames),"historyReason":fx.map_or("first-frame",|x|x.temporal.reason),"jitter":fx.map_or([0.;2],|x|x.jitter),"hzbLevels":fx.map_or(0,|x|x.hzb_views.len())});
+    }),"colorFormat":"rgba16float","gbufferFormat":if half_precision {"rgba16float"} else {"rgba32float"},"depthFormat":"r32float","sampling":"texture-load","outputEncoding":"srgb","historyValid":fx.is_some_and(|x|x.temporal.frames>0),"historyFrames":fx.map_or(0,|x|x.temporal.frames),"historyReason":fx.map_or("first-frame",|x|x.temporal.reason),"jitter":fx.map_or([0.;2],|x|x.jitter),"hzbLevels":fx.map_or(0,|x|x.hzb_views.len())});
     serde::Serialize::serialize(&value, &serde_wasm_bindgen::Serializer::json_compatible())
         .map_err(|e| invalid(e.to_string()))
 }
@@ -367,7 +384,9 @@ pub(super) fn prepare_scene(
         return Ok(None);
     };
     config.validate().map_err(map_core_error)?;
-    let bytes = planned_bytes(&config, runtime.width, runtime.height, environment, blend);
+    let bytes = planned_bytes(
+        &config, runtime.width, runtime.height, environment, blend || runtime.transmission_preview.is_some(),
+    );
     memory.replace(KEY, MemoryCategory::Textures, bytes)?;
     let context = runtime
         .context

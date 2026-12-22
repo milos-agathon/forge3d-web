@@ -1,4 +1,5 @@
 import { finite, scatterInvalid, validateScatterMesh, scatterMeshBounds, scatterTransformBounds, mergeScatterBounds, simplifyScatterMesh } from "./scatter-mesh.js";
+import { MAX_MATERIALS } from "./materials.js";
 import type { ScatterBatchInput, ScatterBatchSnapshot, ScatterWindInput, ScatterWindSnapshot, ScatterBounds, ScatterCluster, ScatterFrameStats, ScatterMemoryReport } from "./scatter-types.js";
 export type * from "./scatter-types.js";
 export { makeScatterTransform, TerrainScatterSource, seededScatterTransforms, gridScatterTransforms, bilinearScatterSample } from "./scatter-source.js";
@@ -130,7 +131,11 @@ export class TerrainScatterBatch {
     finite(terrainBlend.buryDepth, "buryDepth", 0); finite(terrainBlend.fadeDistance, "fadeDistance", Number.MIN_VALUE);
     finite(terrainContact.distance, "contact distance", Number.MIN_VALUE); finite(terrainContact.strength, "contact strength", 0, 1); finite(terrainContact.verticalWeight, "verticalWeight", 0, 1);
     this.#value = { levels, transforms, color, maxDrawDistance, hlod, terrainBlend, terrainContact, name: input.name ?? "scatter", wind: new ScatterWindSettings(input.wind).snapshot(), bounds: { min: [0, 0, 0], max: [0, 0, 0] }, clusters: [] };
-    if(input.materialIndex!==undefined){finite(input.materialIndex,"materialIndex",0,255);if(!Number.isInteger(input.materialIndex))scatterInvalid("materialIndex must be integer");this.#value.materialIndex=input.materialIndex;}
+    if (input.materialIndex !== undefined) {
+      finite(input.materialIndex, "materialIndex", 0, MAX_MATERIALS - 1);
+      if (!Number.isInteger(input.materialIndex)) scatterInvalid("materialIndex must be integer");
+      this.#value.materialIndex = input.materialIndex;
+    }
     if (input.castsShadow !== undefined) {
       if (typeof input.castsShadow !== "boolean") scatterInvalid("castsShadow must be boolean");
       this.#value.castsShadow = input.castsShadow;
@@ -147,13 +152,13 @@ export class TerrainScatterBatch {
   memoryReport(): ScatterMemoryReport { return scatterMemoryReport([this.#value]); }
 }
 export function scatterMemoryReport(batches: readonly ScatterBatchSnapshot[]): ScatterMemoryReport {
-  const report: ScatterMemoryReport = { batchCount: batches.length, levelCount: 0, totalInstances: 0, vertexBufferBytes: 0, indexBufferBytes: 0, instanceBufferBytes: 0, hlodClusterCount: 0, hlodBufferBytes: 0, uniformBufferBytes: batches.length ? 256 : 0, totalBufferBytes: 0, textureBytes: batches.length ? 8 : 0, gpuBytes: 0 };
+  const report: ScatterMemoryReport = { batchCount: batches.length, levelCount: 0, totalInstances: 0, vertexBufferBytes: 0, indexBufferBytes: 0, instanceBufferBytes: 0, hlodClusterCount: 0, hlodBufferBytes: 0, uniformBufferBytes: batches.length ? 320 : 0, totalBufferBytes: 0, textureBytes: batches.length ? 8 : 0, gpuBytes: 0 };
   for (const batch of batches) {
     report.levelCount += batch.levels.length; report.totalInstances += batch.transforms.length / 16;
     // LitVertex is 72 bytes; each instance has a matrix and a 16-byte metadata vector.
-    for (const l of batch.levels) { report.vertexBufferBytes += l.mesh.positions.length / 3 * 72; report.indexBufferBytes += l.mesh.indices.byteLength; report.instanceBufferBytes += batch.transforms.length / 16 * 80; report.uniformBufferBytes += 128; }
+    for (const l of batch.levels) { report.vertexBufferBytes += l.mesh.positions.length / 3 * 72 + (l.mesh.textureUvs?.byteLength ?? 0); report.indexBufferBytes += l.mesh.indices.byteLength; report.instanceBufferBytes += batch.transforms.length / 16 * 80; report.uniformBufferBytes += 128; }
     report.hlodClusterCount += batch.clusters.length;
-    for (const c of batch.clusters) { report.hlodBufferBytes += c.mesh.positions.length / 3 * 72 + c.mesh.indices.byteLength + 80; report.uniformBufferBytes += 128; }
+    for (const c of batch.clusters) { report.hlodBufferBytes += c.mesh.positions.length / 3 * 72 + c.mesh.indices.byteLength + 80 + (c.mesh.textureUvs?.byteLength ?? 0); report.uniformBufferBytes += 128; }
   }
   report.totalBufferBytes = report.vertexBufferBytes + report.indexBufferBytes + report.instanceBufferBytes + report.hlodBufferBytes + report.uniformBufferBytes;
   report.gpuBytes = report.totalBufferBytes + report.textureBytes;
@@ -162,7 +167,7 @@ export function scatterMemoryReport(batches: readonly ScatterBatchSnapshot[]): S
 
 /** Revalidate and take ownership before a scene, viewer or runtime retains data. */
 export function normalizeScatterBatches(inputs: readonly (TerrainScatterBatch | ScatterBatchInput | ScatterBatchSnapshot)[]): ScatterBatchSnapshot[] {
-  if (!Array.isArray(inputs) || inputs.length > 256) scatterInvalid("scatter requires an array of at most 256 batches");
+  if (!Array.isArray(inputs)) scatterInvalid("scatter requires an array of batches");
   return inputs.map(input => {
     if (input instanceof TerrainScatterBatch) return input.snapshot();
     const { maxDrawDistance, hlod, ...rest } = input;

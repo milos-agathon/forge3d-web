@@ -90,6 +90,7 @@ const view:PointView={position:[0,0,10],viewportHeight:1080,fovY:Math.PI/4};cons
     "pointcloud-tiles.html",
     "w16-pointcloud.js",
     "w16-worker.js",
+    "object-pipelines.js",
   ])
     writeFileSync(
       join(consumer, "examples", name),

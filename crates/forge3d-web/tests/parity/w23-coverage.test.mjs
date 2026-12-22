@@ -116,6 +116,10 @@ test('an existing but unrelated native source cannot be used as asset provenance
 
 test('installed asset hashes include shipped test-source snapshots and exclude repository test controls', () => {
   const all=load(assetManifestPath).assets,shipped=load('crates/forge3d-web/docs/migration-assets.json').assets;
+  for (const assets of [all, shipped]) {
+    const notice = assets.find(a => a.path === 'crates/forge3d-web/assets/three/LICENSE');
+    assert.equal(notice?.hashMode, 'utf8-lf', 'The Three.js notice must verify on LF and CRLF checkouts');
+  }
   assert(shipped.some(a=>a.path.includes('/docs/evidence-sources/tests/')), 'Shipped evidence snapshots need installed hash verification');
   assert(!shipped.some(a=>a.path.startsWith('crates/forge3d-web/tests/')), 'Repository-only controls must not enter the installed manifest');
   assert.deepEqual(shipped.map(a=>a.path),all.filter(a=>!a.path.startsWith('crates/forge3d-web/tests/')).map(a=>a.path));

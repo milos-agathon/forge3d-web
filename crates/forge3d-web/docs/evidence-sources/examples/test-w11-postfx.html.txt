@@ -2,6 +2,7 @@
 <html lang="en"><meta charset="utf-8"><title>W11 HDR and post-FX</title>
 <canvas id="canvas" width="96" height="64"></canvas><pre id="status">Loading W11…</pre>
 <script type="module">
+import { present } from "./object-pipelines.js";
 import { Forge3DRuntime, Forge3DScene, Forge3DSession, PostFxChain, createIdentityColorLut } from "../src-ts/index.ts";
 import { simulateRuntimeDeviceLossForTests } from "../src-ts/runtime-internals.ts";
 import * as api from "../src-ts/index.ts";
@@ -118,8 +119,8 @@ window.__w11Contracts=async()=>{
     const rollbackDelta=difference(before,await limited.readRgba()),afterBytes=limited.getMemoryReport().currentBytes;
     const bad=api.normalizePostFx([{kind:"tonemap"}]);bad.effects[0].params[15]=1;let invalidCode;try{limited.setPostFx(bad);}catch(e){invalidCode=e.code;}
     const mesh={positions:new Float32Array([-1,0,0,1,0,0,-1,3,0,1,3,0]),normals:new Float32Array([0,0,1,0,0,1,0,0,1,0,0,1]),indices:new Uint32Array([0,1,2,2,1,3])};
-    r.setPostFx([{kind:"motion-blur",id:"blur"},{kind:"tonemap",operator:"aces"}]);r.setScatterBatches([new api.TerrainScatterBatch({levels:[{mesh}],transforms:Float32Array.from(api.makeScatterTransform([0,0,0])),color:[.8,.2,.1,.5],wind:{enabled:true,amplitude:1,rigidity:.2}})]);r.setTimeSeconds(0);r.render();r.setTimeSeconds(.37);r.render();
-    const moving=await r.readPostFxIntermediate("motion"),format=r.getPostFxReport();r.render();const still=await r.readPostFxIntermediate("motion");
+    r.setPostFx([{kind:"motion-blur",id:"blur"},{kind:"tonemap",operator:"aces"}]);r.setScatterBatches([new api.TerrainScatterBatch({levels:[{mesh}],transforms:Float32Array.from(api.makeScatterTransform([0,0,0])),color:[.8,.2,.1,.5],wind:{enabled:true,amplitude:1,rigidity:.2}})]);r.setTimeSeconds(0);await present(r);r.setTimeSeconds(.37);await present(r);
+    const moving=await r.readPostFxIntermediate("motion"),format=r.getPostFxReport();await present(r);const still=await r.readPostFxIntermediate("motion");
     return {order,views,transferError,budgetCode,rollbackDelta,bytes,afterBytes,invalidCode,format,windMotion:Math.max(...moving.data.map(Math.abs)),windStationary:Math.max(...still.data.map(Math.abs))};
   }finally{limited?.dispose();r.dispose();canvas.remove();}
 };

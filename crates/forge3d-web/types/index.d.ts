@@ -93,6 +93,16 @@ export declare class Forge3DError extends Error {
   static from(value: unknown): Forge3DError;
 }
 
+/** Readiness of the current object pipeline key set. */
+export interface ObjectPipelinePreparation {
+  /** Counts changes of pipeline key set. Different scenes can share a generation.
+   * Pair this value with your own scene identity when awaiting readiness. */
+  readonly generation: number;
+  readonly pending: number;
+  readonly failed?: boolean;
+  readonly ready: Promise<void>;
+}
+
 /** Options used during async WebGPU runtime creation. */
 export interface Forge3DRuntimeOptions {
   /** Browser WebGPU adapter preference. */
@@ -107,6 +117,8 @@ export interface Forge3DRuntimeOptions {
   devicePixelRatio?: number;
   /** RGBA clear color with channels in the 0..1 range. */
   clearColor?: [number, number, number, number];
+    /** Linear light behind a transparent preview canvas and its display exposure compensation. */
+    transmissionPreview?: { backgroundColor: [number, number, number]; exposureScale: number };
   alphaMode?: "opaque" | "premultiplied";
   colorSpace?: "srgb";
   /** Enables runtime diagnostics exposed through diagnosticsEnabled. */
@@ -2000,7 +2012,13 @@ export type TextureSemantic =
   | "normal"
   | "metallic-roughness"
   | "occlusion"
-  | "emissive";
+  | "emissive"
+  | "clearcoat"
+  | "clearcoat-roughness"
+  | "clearcoat-normal"
+  | "specular"
+  | "specular-color"
+  | "transmission" | "sheen-color" | "sheen-roughness" | "iridescence" | "iridescence-thickness" | "anisotropy" | "thickness" | "diffuse-roughness" | "bump";
 export type TextureColorSpace = "srgb" | "linear";
 export type TextureFormat =
   | "rgba8unorm"
@@ -2060,13 +2078,31 @@ export interface TextureImageSnapshot {
   sourceFormat: "raw" | "ktx2" | "basis";
   effectiveQuality: TextureEffectiveQuality;
 }
+export type TextureMaterialSlot = "baseColor" | "normal" | "metallicRoughness" | "occlusion" | "emissive"
+  | "clearcoat" | "clearcoatRoughness" | "clearcoatNormal" | "specular" | "specularColor" | "transmission"
+  | "sheenColor" | "sheenRoughness" | "iridescence" | "iridescenceThickness" | "anisotropy" | "thickness" | "diffuseRoughness" | "bump";
 export interface TextureSetInput {
   baseColor?: TextureImageInput | TextureImageSnapshot;
   normal?: TextureImageInput | TextureImageSnapshot;
   metallicRoughness?: TextureImageInput | TextureImageSnapshot;
   occlusion?: TextureImageInput | TextureImageSnapshot;
   emissive?: TextureImageInput | TextureImageSnapshot;
+  clearcoat?: TextureImageInput | TextureImageSnapshot;
+  clearcoatRoughness?: TextureImageInput | TextureImageSnapshot;
+  clearcoatNormal?: TextureImageInput | TextureImageSnapshot;
+  specular?: TextureImageInput | TextureImageSnapshot;
+  specularColor?: TextureImageInput | TextureImageSnapshot;
+  transmission?: TextureImageInput | TextureImageSnapshot;
+  sheenColor?: TextureImageInput | TextureImageSnapshot;
+  sheenRoughness?: TextureImageInput | TextureImageSnapshot;
+  iridescence?: TextureImageInput | TextureImageSnapshot;
+  iridescenceThickness?: TextureImageInput | TextureImageSnapshot;
+  anisotropy?: TextureImageInput | TextureImageSnapshot;
+  thickness?: TextureImageInput | TextureImageSnapshot;
+  diffuseRoughness?: TextureImageInput | TextureImageSnapshot;
+  bump?: TextureImageInput | TextureImageSnapshot;
   sampler?: TextureSamplerConfig;
+  samplers?: Partial<Record<TextureMaterialSlot, TextureSamplerConfig>>;
 }
 export interface TextureSetSnapshot {
   baseColor?: TextureImageSnapshot;
@@ -2074,7 +2110,22 @@ export interface TextureSetSnapshot {
   metallicRoughness?: TextureImageSnapshot;
   occlusion?: TextureImageSnapshot;
   emissive?: TextureImageSnapshot;
+  clearcoat?: TextureImageSnapshot;
+  clearcoatRoughness?: TextureImageSnapshot;
+  clearcoatNormal?: TextureImageSnapshot;
+  specular?: TextureImageSnapshot;
+  specularColor?: TextureImageSnapshot;
+  transmission?: TextureImageSnapshot;
+  sheenColor?: TextureImageSnapshot;
+  sheenRoughness?: TextureImageSnapshot;
+  iridescence?: TextureImageSnapshot;
+  iridescenceThickness?: TextureImageSnapshot;
+  anisotropy?: TextureImageSnapshot;
+  thickness?: TextureImageSnapshot;
+  diffuseRoughness?: TextureImageSnapshot;
+  bump?: TextureImageSnapshot;
   sampler: Required<TextureSamplerConfig>;
+  samplers?: Partial<Record<TextureMaterialSlot, Required<TextureSamplerConfig>>>;
 }
 export interface TextureFormatCapabilities {
   bc: boolean;
@@ -2121,7 +2172,51 @@ export interface GltfMaterialChannels {
   roughness: Uint8Array;
   metallic: Uint8Array;
 }
-export interface MaterialInput {
+export interface MaterialSurfaceOptions {
+    /** Apply the Three.js ACES display transform to this scatter material. */
+    displayToneMapping?: "aces";
+    /** Receive IBL when the environment is limited to opted-in materials. */
+    environmentLighting?: boolean;
+    /** Use Three.js physical IBL and its equirectangular DataTexture orientation. */
+    environmentModel?: "three-physical";
+    /** Omit to retain the legacy scatter alpha and depth behavior. */
+    alphaMode?: "opaque" | "mask" | "blend";
+    alphaCutoff?: number;
+    doubleSided?: boolean;
+    emissive?: [number, number, number];
+    normalScale?: [number, number];
+    occlusionStrength?: number;
+    clearcoatRoughness?: number;
+    clearcoatNormalScale?: number;
+    /** Metallic-roughness dielectric specular weight. Defaults to one. */
+    specularFactor?: number;
+    /** Linear RGB multiplier of the dielectric reflectance at normal incidence. */
+    specularColorFactor?: [number, number, number];
+    /** Fraction of dielectric light transmitted through a thin scatter surface. */
+    /** Dielectric index of refraction. Defaults to 1.5. */
+    ior?: number;
+    transmissionFactor?: number;
+  sheenColorFactor?: [number, number, number];
+  sheenRoughness?: number;
+  iridescenceFactor?: number;
+  iridescenceIor?: number;
+  /** Minimum and maximum thin-film thickness in nanometres. */
+  iridescenceThicknessRange?: [number, number];
+  anisotropyRotation?: number;
+  thicknessFactor?: number;
+  diffuseRoughnessFactor?: number;
+  bumpScale?: number;
+  attenuationColor?: [number, number, number];
+  /** Medium attenuation distance in world units. Omit for an unbounded distance. */
+  attenuationDistance?: number;
+  /** Principal-axis scale of baked volume geometry in world units. */
+  volumeScale?: [number, number, number];
+  dispersion?: number;
+    unlit?: boolean;
+    /** Emit a solid ownership marker for surviving scatter fragments. */
+    coverageColor?: "black" | "red";
+}
+export interface MaterialInput extends MaterialSurfaceOptions {
   id: string;
   brdf?: string;
   baseColor?: [number, number, number, number];
@@ -2133,7 +2228,7 @@ export interface MaterialInput {
   anisotropy?: number;
   textures?: TextureSet | TextureSetInput;
 }
-export interface MaterialSnapshot {
+export interface MaterialSnapshot extends MaterialSurfaceOptions {
   id: string;
   brdf: BrdfModel;
   baseColor: [number, number, number, number];
@@ -2459,6 +2554,7 @@ export interface IblReport {
   reason: string;
 }
 export interface IblSnapshot {
+  onlyOptedInMaterials?: boolean;
   source: IblSourceSnapshot;
   intensity: number;
   rotationDegrees: number;
@@ -2849,6 +2945,17 @@ export declare class Forge3DSession {
  * methods reject or throw Forge3DError with code RUNTIME_DISPOSED.
  */
 export declare class Forge3DRuntime {
+  /**
+   * Prepares the current key set, which can change during compilation.
+   * After each false from render(), call prepareObjectPipelines() again and
+   * await its ready promise. Repeat until render() returns true.
+   * Check Forge3DError.details.reason before retrying. For "pending" await ready.
+   * For "capture_in_flight" await the capture. Reapply the intended state and
+   * revalidate scene identity and pipeline readiness before retrying.
+   * Stop until "offline_accumulation" ends. Do not retry "failed" (including
+   * ready rejection) or "missing_during_encoding".
+   */
+  prepareObjectPipelines(): ObjectPipelinePreparation;
   setVectorLayers(input:VectorLayers|VectorSnapshot|null,terrain?:TerrainHeightmapInput|TerrainDataset):void|Promise<void>;
   getVectorReport():VectorReport;
   readVectorProjection():Promise<VectorProjectionReport>;
@@ -2865,7 +2972,20 @@ export declare class Forge3DRuntime {
   getScatterStats(): ScatterFrameStats;
   getScatterMemoryReport(): ScatterMemoryReport;
   getProbeMemoryReport(): TerrainProbeMemoryReport;
-  setScatterBatches(batches: readonly (TerrainScatterBatch | ScatterBatchInput | ScatterBatchSnapshot)[]): void;
+  /** Opt in before preparing display pipelines. Each successful render produces a new token. */
+  enableObjectPicking(warmup?: Promise<void>): void;
+  readonly submittedFrame: object | undefined;
+  /** Independent of display readiness. During capture, generation -1 and pending 1
+   * are placeholders, not a cache generation. Await ready for subsequent preparation. */
+  preparePickPipelines(): ObjectPipelinePreparation;
+  /** Physical top-left pixel. Null means background. Terrain is 1. Scatter defaults to
+   * 0x100000 + flattened instance index. Depth is WebGPU device depth.
+   * Submit opaque, then transmissive, then back-to-front blend batches.
+   * World-bundle geometry is unsupported. Pending or failed picks reject. */
+  pickPixel(frame: object, x: number, y: number): Promise<{ kind: "terrain" | "object"; id: number; depth: number } | null>;
+  /** Optional per-batch [exclusive vertex end, owner ID] ranges cover one mesh with
+   * one transform. Use IDs 2..0xfffff, or an empty list for automatic instance IDs. */
+  setScatterBatches(batches: readonly (TerrainScatterBatch | ScatterBatchInput | ScatterBatchSnapshot)[], owners?: readonly (readonly (readonly [number, number])[])[]): void;
   setLightingProbes(probes: TerrainLightingProbes | TerrainProbeSnapshot | null): void;
 
   static create(
@@ -2943,6 +3063,17 @@ export declare class Forge3DRuntime {
   getMaterialVtStats(): TerrainMaterialVtStats;
   setCamera(camera: CameraInput): void;
   resize(size: ResizeInput): void;
+  /**
+   * Returns false while required object pipelines are pending and keeps the
+   * last frame visible. After each false, call prepareObjectPipelines() again,
+   * await its ready promise and repeat until render() returns true. The key
+   * set can change during compilation.
+   * With picking enabled, save submittedFrame after a successful render(),
+   * await preparePickPipelines().ready, then pass the token to pickPixel().
+   * A new render or a change to owners, geometry or projection invalidates the pick.
+   * @throws Forge3DError with details.reason "failed" if a required pipeline
+   * failed to compile. Remove the affected batch or replace the runtime.
+   */
   render(): boolean;
   screenshot(): Promise<Blob>;
   readRgba(): Promise<Uint8Array>;

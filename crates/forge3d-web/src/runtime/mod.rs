@@ -72,6 +72,10 @@ pub struct Forge3DRuntime {
     postfx: Option<postfx::Resources>,
     vectors: Option<vector::Resources>,
     scatter: Option<scatter::ScatterResources>,
+    object_pipelines: scatter::cache::Cache,
+    pick_pipelines: scatter::cache::Cache,
+    picking: bool,
+    pick_target: Option<scatter::pick::Target>,
     coverage: std::cell::RefCell<Option<frame::coverage::CoverageTargets>>,
     time_seconds: f32,
     probe_count: u32,
@@ -90,6 +94,7 @@ pub struct Forge3DRuntime {
     width: u32,
     height: u32,
     clear_color: [f32; 4],
+    transmission_preview: Option<crate::inputs::TransmissionPreview>,
     diagnostics_enabled: bool,
     disposed: bool,
     max_texture_dimension_2d: u32,
@@ -211,6 +216,10 @@ impl Forge3DRuntime {
             context.health.unsubscribe(listener_id);
         }
         self.device_lost_callback = None;
+        if let Some(context) = self.context.as_ref() {
+            ibl::retire_brdf_lut(&context.device);
+        }
+        self.pick_target = None;
         self.surface_state = None;
         self.context = None;
         self.gpu_runtime = None;
@@ -223,6 +232,9 @@ impl Forge3DRuntime {
         self.postfx = None;
         self.vectors = None;
         self.scatter = None;
+        self.object_pipelines = Default::default();
+        self.pick_pipelines = Default::default();
+        self.coverage.get_mut().take();
         self.lighting = None;
         self.textures = None;
         self.ibl = None;
@@ -233,6 +245,9 @@ impl Forge3DRuntime {
         self.vt_registry.clear();
         self.disposed = true;
         self.memory.clear();
+        // Vector pipeline handles retain the browser device even after destroy.
+        // Reclaim expired entries now while preserving shared, live contexts.
+        vector::prune_cache();
     }
 
     /// Renders one display frame. While an offline session is open the display
@@ -244,13 +259,51 @@ impl Forge3DRuntime {
         if self.offline.is_some() {
             return Ok(false);
         }
-        render_runtime(self).map_err(to_js_error)
+        let submitted = render_runtime(self).map_err(to_js_error)?;
+        if submitted && self.picking {
+            self.pick_pipelines.prepare_pick(self);
+        }
+        Ok(submitted)
     }
 
     #[wasm_bindgen(js_name = screenshot)]
     pub async fn screenshot(&mut self) -> Result<Blob, JsValue> {
         self.guard_mutation()?;
         screenshot_runtime(self).await.map_err(to_js_error)
+    }
+
+    #[wasm_bindgen(js_name = enableObjectPicking)]
+    pub fn enable_object_picking(&mut self, warmup: Option<js_sys::Promise>) -> Result<(), JsValue> {
+        self.guard_mutation()?;
+        #[cfg(target_arch = "wasm32")]
+        if !self.picking {
+            if let Some(done) = warmup {
+                self.pick_pipelines.wait_for_warmup(done);
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = warmup;
+        self.picking = true;
+        Ok(())
+    }
+
+    #[wasm_bindgen(js_name = releasePickTarget)]
+    pub fn release_pick_target(&mut self) {
+        self.pick_target = None;
+        self.memory.release(scatter::pick::KEY);
+    }
+
+    #[wasm_bindgen(js_name = preparePickPipelines)]
+    pub fn prepare_pick_pipelines(&mut self) -> Result<JsValue, JsValue> {
+        self.guard_mutation()?;
+        self.pick_pipelines.prepare_pick(self).js()
+    }
+
+    #[wasm_bindgen(js_name = pickPixel)]
+    pub async fn pick_pixel(&mut self, x:u32, y:u32) -> Result<js_sys::Uint32Array,JsValue> {
+        self.guard_mutation()?;
+        let samples = scatter::pick::read(self,x,y).await.map_err(to_js_error)?;
+        Ok(js_sys::Uint32Array::from(samples.as_slice()))
     }
 
     #[wasm_bindgen(js_name = readRgba)]
@@ -348,10 +401,21 @@ impl Forge3DRuntime {
             .map_err(|e| to_js_error(environment::invalid(e.to_string())))
     }
 
-    #[wasm_bindgen(js_name = setScatterBatches)]
-    pub fn set_scatter_batches(&mut self, batches: JsValue) -> Result<(), JsValue> {
+    #[wasm_bindgen(js_name = prepareObjectPipelines)]
+    pub fn prepare_object_pipelines(&mut self) -> Result<JsValue, JsValue> {
         self.guard_mutation()?;
-        scatter::set(self, batches).map_err(to_js_error)?;
+        environment::refresh(self).map_err(to_js_error)?;
+        shadows::refresh_shadow_state(self).map_err(to_js_error)?;
+        self.object_pipelines
+            .prepare(self)
+            .map_err(to_js_error)?
+            .js()
+    }
+
+    #[wasm_bindgen(js_name = setScatterBatches)]
+    pub fn set_scatter_batches(&mut self, batches: JsValue, ranges: JsValue) -> Result<(), JsValue> {
+        self.guard_mutation()?;
+        scatter::set(self, batches, ranges).map_err(to_js_error)?;
         render_change::applied(self, render_change::Change::Scene);
         Ok(())
     }
@@ -1110,6 +1174,10 @@ mod tests {
             scene: None,
             environment: None,
             scatter: None,
+            object_pipelines: Default::default(),
+            pick_pipelines: Default::default(),
+            picking: false,
+            pick_target: None,
             coverage: Default::default(),
             time_seconds: 0.0,
             probe_count: 0,
@@ -1128,6 +1196,7 @@ mod tests {
             width: 1,
             height: 1,
             clear_color: [0.0, 0.0, 0.0, 1.0],
+            transmission_preview: None,
             diagnostics_enabled: false,
             disposed: true,
             max_texture_dimension_2d: 8192,

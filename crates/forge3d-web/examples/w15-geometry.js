@@ -1,3 +1,4 @@
+import { present, readWhenReady } from "./object-pipelines.js";
 const dist = new URLSearchParams(location.search).has("dist");
 const api = dist
   ? await import("../dist/index.js")
@@ -306,11 +307,11 @@ async function buildings() {
     layer.addToScene(scene, { lodRatios: [1, 0.5], lodDistances: [60] });
     r.setScene(scene.snapshot());
     r.setCamera(camera);
-    r.render();
-    const capture = await r.capture({
+    await present(r);
+    const capture = await readWhenReady(r, () => r.capture({
         samples: 1,
         aovs: ["id", "albedo", "normal"],
-      }),
+      })),
       ids = capture.aovFrame.id(),
       albedo = capture.aovFrame.albedo(),
       counts = {},
@@ -322,7 +323,7 @@ async function buildings() {
       }
     const near = r.getScatterStats();
     r.setCamera({ ...camera, position: [40, 30, 80] });
-    r.render();
+    await present(r);
     const far = r.getScatterStats();
     const city = await api.loadBuildings(fixture("buildings.city.json"), {
       origin: [1000, 2000, 0],
@@ -412,8 +413,8 @@ async function textures() {
         new api.MeshLayer(m, { transforms, materialIndex: index }).toBatch(),
       ]);
       r.setScene(scene.snapshot());
-      r.render();
-      return r.capture({ samples: 1, aovs: ["id", "albedo", "normal"] });
+      await present(r);
+      return readWhenReady(r, () => r.capture({ samples: 1, aovs: ["id", "albedo", "normal"] }));
     };
     r.setCamera({ ...camera, position: [0, 0, 8], target: [0, 0, 0] });
     const a = await capture(mesh, transform),
@@ -465,12 +466,12 @@ async function resources() {
     for (let i = 0; i < 30; i++) {
       const layer = new api.MeshLayer(mesh);
       r.setScatterBatches([layer.toBatch()]);
-      r.render();
+      await present(r);
       bytes.push(r.getScatterMemoryReport().gpuBytes);
       layer.dispose();
       if (layer.cpuBytes !== 0) throw Error("CPU ownership leaked");
     }
-    const before = await hash(await r.readRgba());
+    const before = await hash(await readWhenReady(r, () => r.readRgba()));
     let rejected;
     const transforms = new Float32Array(16 * 110000);
     for (let i = 0; i < 110000; i++) transforms.set(identity, i * 16);
@@ -479,11 +480,11 @@ async function resources() {
     } catch (e) {
       rejected = e.code;
     }
-    r.render();
-    const after = await hash(await r.readRgba());
+    await present(r);
+    const after = await hash(await readWhenReady(r, () => r.readRgba()));
     r.resize({ width: 128, height: 80, devicePixelRatio: 1 });
-    r.render();
-    const resized = (await r.readRgba()).length;
+    await present(r);
+    const resized = (await readWhenReady(r, () => r.readRgba())).length;
     r.setScatterBatches([]);
     const cleared = r.getScatterMemoryReport();
     return {
@@ -527,17 +528,17 @@ async function recovery() {
   try {
     session.setScene(scene);
     session.setCamera(camera);
-    session.render();
-    const a = await hash(await session.readRgba());
+    await present(session);
+    const a = await hash(await readWhenReady(session, () => session.readRgba()));
     internals.simulateRuntimeDeviceLossForTests(runtime);
     const deadline = performance.now() + 15000;
     while (session.status !== "ready" || created < 2) {
       if (performance.now() > deadline) throw Error("recovery timed out");
       await new Promise((r) => setTimeout(r, 10));
     }
-    session.render();
+    await present(session);
     return {
-      same: a === (await hash(await session.readRgba())),
+      same: a === (await hash(await readWhenReady(session, () => session.readRgba()))),
       created,
       stats: session.getScatterStats(),
       status: session.status,

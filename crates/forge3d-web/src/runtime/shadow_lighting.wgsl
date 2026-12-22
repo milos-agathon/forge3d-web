@@ -63,7 +63,8 @@ fn forge3d_shadow_uv_in_bounds(uv: vec2<f32>) -> bool {
 }
 
 fn forge3d_shadow_compare_sample(shadow_uv: vec2<f32>, cascade: u32, depth: f32) -> f32 {
-    return textureSampleCompare(
+    // The material shader can skip unlit surfaces before reaching this sample.
+    return textureSampleCompareLevel(
         forge3d_shadow_depth,
         forge3d_shadow_compare,
         shadow_uv,

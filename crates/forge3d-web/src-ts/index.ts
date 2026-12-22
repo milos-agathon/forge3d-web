@@ -125,6 +125,16 @@ export type { TerrainProbeGrid, TerrainProbeBakeOptions, TerrainProbeSnapshot, T
 
 export type { Forge3DErrorCode } from './runtime-failure.js';
 
+/** Readiness of the current object pipeline key set. */
+export interface ObjectPipelinePreparation {
+  /** Counts changes of pipeline key set. Different scenes can share a generation.
+   * Pair this value with your own scene identity when awaiting readiness. */
+  readonly generation: number;
+  readonly pending: number;
+  readonly failed?: boolean;
+  readonly ready: Promise<void>;
+}
+
 export interface Forge3DRuntimeOptions {
   powerPreference?: "none" | "low-power" | "high-performance";
   wasmUrl?: string | URL;
@@ -132,6 +142,8 @@ export interface Forge3DRuntimeOptions {
   height?: number;
   devicePixelRatio?: number;
   clearColor?: [number, number, number, number];
+  /** Linear light behind a transparent preview canvas and its display exposure compensation. */
+  transmissionPreview?: { backgroundColor: [number, number, number]; exposureScale: number };
   alphaMode?: "opaque" | "premultiplied";
   colorSpace?: "srgb";
   diagnostics?: boolean;
@@ -2009,7 +2021,13 @@ export type TextureSemantic =
   | "normal"
   | "metallic-roughness"
   | "occlusion"
-  | "emissive";
+  | "emissive"
+  | "clearcoat"
+  | "clearcoat-roughness"
+  | "clearcoat-normal"
+  | "specular"
+  | "specular-color"
+  | "transmission" | "sheen-color" | "sheen-roughness" | "iridescence" | "iridescence-thickness" | "anisotropy" | "thickness" | "diffuse-roughness" | "bump";
 export type TextureColorSpace = "srgb" | "linear";
 export type TextureFormat =
   | "rgba8unorm"
@@ -2069,13 +2087,31 @@ export interface TextureImageSnapshot {
   sourceFormat: "raw" | "ktx2" | "basis";
   effectiveQuality: TextureEffectiveQuality;
 }
+export type TextureMaterialSlot = "baseColor" | "normal" | "metallicRoughness" | "occlusion" | "emissive"
+  | "clearcoat" | "clearcoatRoughness" | "clearcoatNormal" | "specular" | "specularColor" | "transmission"
+  | "sheenColor" | "sheenRoughness" | "iridescence" | "iridescenceThickness" | "anisotropy" | "thickness" | "diffuseRoughness" | "bump";
 export interface TextureSetInput {
   baseColor?: TextureImageInput | TextureImageSnapshot;
   normal?: TextureImageInput | TextureImageSnapshot;
   metallicRoughness?: TextureImageInput | TextureImageSnapshot;
   occlusion?: TextureImageInput | TextureImageSnapshot;
   emissive?: TextureImageInput | TextureImageSnapshot;
+  clearcoat?: TextureImageInput | TextureImageSnapshot;
+  clearcoatRoughness?: TextureImageInput | TextureImageSnapshot;
+  clearcoatNormal?: TextureImageInput | TextureImageSnapshot;
+  specular?: TextureImageInput | TextureImageSnapshot;
+  specularColor?: TextureImageInput | TextureImageSnapshot;
+  transmission?: TextureImageInput | TextureImageSnapshot;
+  sheenColor?: TextureImageInput | TextureImageSnapshot;
+  sheenRoughness?: TextureImageInput | TextureImageSnapshot;
+  iridescence?: TextureImageInput | TextureImageSnapshot;
+  iridescenceThickness?: TextureImageInput | TextureImageSnapshot;
+  anisotropy?: TextureImageInput | TextureImageSnapshot;
+  thickness?: TextureImageInput | TextureImageSnapshot;
+  diffuseRoughness?: TextureImageInput | TextureImageSnapshot;
+  bump?: TextureImageInput | TextureImageSnapshot;
   sampler?: TextureSamplerConfig;
+  samplers?: Partial<Record<TextureMaterialSlot, TextureSamplerConfig>>;
 }
 export interface TextureSetSnapshot {
   baseColor?: TextureImageSnapshot;
@@ -2083,7 +2119,22 @@ export interface TextureSetSnapshot {
   metallicRoughness?: TextureImageSnapshot;
   occlusion?: TextureImageSnapshot;
   emissive?: TextureImageSnapshot;
+  clearcoat?: TextureImageSnapshot;
+  clearcoatRoughness?: TextureImageSnapshot;
+  clearcoatNormal?: TextureImageSnapshot;
+  specular?: TextureImageSnapshot;
+  specularColor?: TextureImageSnapshot;
+  transmission?: TextureImageSnapshot;
+  sheenColor?: TextureImageSnapshot;
+  sheenRoughness?: TextureImageSnapshot;
+  iridescence?: TextureImageSnapshot;
+  iridescenceThickness?: TextureImageSnapshot;
+  anisotropy?: TextureImageSnapshot;
+  thickness?: TextureImageSnapshot;
+  diffuseRoughness?: TextureImageSnapshot;
+  bump?: TextureImageSnapshot;
   sampler: Required<TextureSamplerConfig>;
+  samplers?: Partial<Record<TextureMaterialSlot, Required<TextureSamplerConfig>>>;
 }
 export interface TextureFormatCapabilities {
   bc: boolean;
@@ -2130,7 +2181,51 @@ export interface GltfMaterialChannels {
   roughness: Uint8Array;
   metallic: Uint8Array;
 }
-export interface MaterialInput {
+export interface MaterialSurfaceOptions {
+    /** Apply the Three.js ACES display transform to this scatter material. */
+    displayToneMapping?: "aces";
+    /** Receive IBL when the environment is limited to opted-in materials. */
+    environmentLighting?: boolean;
+    /** Use Three.js physical IBL and its equirectangular DataTexture orientation. */
+    environmentModel?: "three-physical";
+  /** Omit to retain the legacy scatter alpha and depth behavior. */
+  alphaMode?: "opaque" | "mask" | "blend";
+  alphaCutoff?: number;
+  doubleSided?: boolean;
+  emissive?: [number, number, number];
+  normalScale?: [number, number];
+  occlusionStrength?: number;
+  clearcoatRoughness?: number;
+  clearcoatNormalScale?: number;
+  /** Metallic-roughness dielectric specular weight. Defaults to one. */
+  specularFactor?: number;
+  /** Linear RGB multiplier of the dielectric reflectance at normal incidence. */
+  specularColorFactor?: [number, number, number];
+  /** Fraction of dielectric light transmitted through a thin scatter surface. */
+  /** Dielectric index of refraction. Defaults to 1.5. */
+  ior?: number;
+  transmissionFactor?: number;
+  sheenColorFactor?: [number, number, number];
+  sheenRoughness?: number;
+  iridescenceFactor?: number;
+  iridescenceIor?: number;
+  /** Minimum and maximum thin-film thickness in nanometres. */
+  iridescenceThicknessRange?: [number, number];
+  anisotropyRotation?: number;
+  thicknessFactor?: number;
+  diffuseRoughnessFactor?: number;
+  bumpScale?: number;
+  attenuationColor?: [number, number, number];
+  /** Medium attenuation distance in world units. Omit for an unbounded distance. */
+  attenuationDistance?: number;
+  /** Principal-axis scale of baked volume geometry in world units. */
+  volumeScale?: [number, number, number];
+  dispersion?: number;
+  unlit?: boolean;
+  /** Emit a solid ownership marker for surviving scatter fragments. */
+  coverageColor?: "black" | "red";
+}
+export interface MaterialInput extends MaterialSurfaceOptions {
   id: string;
   brdf?: string;
   baseColor?: [number, number, number, number];
@@ -2142,7 +2237,7 @@ export interface MaterialInput {
   anisotropy?: number;
   textures?: TextureSet | TextureSetInput;
 }
-export interface MaterialSnapshot {
+export interface MaterialSnapshot extends MaterialSurfaceOptions {
   id: string;
   brdf: BrdfModel;
   baseColor: [number, number, number, number];
@@ -2455,6 +2550,7 @@ export interface IblReport {
   reason: string;
 }
 export interface IblSnapshot {
+  onlyOptedInMaterials?: boolean;
   source: IblSourceSnapshot;
   intensity: number;
   rotationDegrees: number;
@@ -2743,7 +2839,12 @@ interface WasmRuntime {
   resetPostFxHistory?(): void;
   readPostFxIntermediate?(name: string): Promise<PostFxFrame>;
   setScene?(scene: SceneSnapshot): void;
-  setScatterBatches?(batches: ScatterBatchSnapshot[]): void;
+  prepareObjectPipelines?(): ObjectPipelinePreparation;
+  preparePickPipelines?(): ObjectPipelinePreparation;
+  enableObjectPicking?(warmup?: Promise<void>): void;
+  releasePickTarget?(): void;
+  pickPixel?(x: number, y: number): Promise<Uint32Array>;
+  setScatterBatches?(batches: ScatterBatchSnapshot[], owners?: number[][][]): void;
   setLightingProbes?(probes: TerrainProbeSnapshot | null): void;
   setTimeSeconds?(seconds: number): void;
   getScatterStats?(): ScatterFrameStats;
@@ -2854,6 +2955,10 @@ export class Forge3DRuntime {
   #width: number;
   #height: number;
   readonly #operations: RuntimeOperations;
+  #submittedFrame: object | undefined;
+  #picking = false;
+  #pickRevision = 0;
+  #releasePickWarmup?: () => void;
   #deviceLossError: Forge3DError | undefined;
   #vectorState: { input: VectorLayers | VectorSnapshot; terrain: TerrainHeightmapInput | undefined; geometryRevision: number; highlightRevision: number } | undefined;
   #geospatialTerrain: TerrainDataset | TerrainHeightmapInput | undefined;
@@ -2897,6 +3002,13 @@ export class Forge3DRuntime {
         ? normalized
         : new Forge3DError("DEVICE_LOST", normalized.message, normalized.details);
       this.#deviceLossError = deviceLoss;
+      this.#releasePickWarmup?.();
+      this.#submittedFrame = undefined;
+      if (this.#picking && !this.#operations.disposed) {
+        void this.#operations.waitForCapture().then(() => {
+          if (!this.#operations.disposed) this.#inner.releasePickTarget?.();
+        }).catch(() => {});
+      }
       if (this.#deviceLostHandler !== undefined) {
         this.#deviceLostHandler(deviceLoss);
       } else if (!this.#operations.disposed && this.#pendingDeviceLoss === undefined) {
@@ -2912,6 +3024,7 @@ export class Forge3DRuntime {
       };
     }
     registerRuntimeInternals(this, {
+      pendingCapture: () => this.#operations.capturing ? this.#operations.waitForCapture() : undefined,
       createMapContext: () => {
         this.#assertNotDisposed(); this.#operations.assertDisplay();
         const context = this.#inner.createMapContext?.();
@@ -3065,15 +3178,28 @@ export class Forge3DRuntime {
     };
   }
 
+  /**
+   * Returns false while required object pipelines are pending and keeps the
+   * last frame visible. After each false, call prepareObjectPipelines() again,
+   * await its ready promise and repeat until render() returns true. The key
+   * set can change during compilation.
+   * With picking enabled, save submittedFrame after a successful render(),
+   * await preparePickPipelines().ready, then pass the token to pickPixel().
+   * A new render or a change to owners, geometry or projection invalidates the pick.
+   * @throws Forge3DError with details.reason "failed" if a required pipeline
+   * failed to compile. Remove the affected batch or replace the runtime.
+   */
   render(): boolean {
     this.#assertNotDisposed();
     if (this.#captureInFlight() || this.#operations.offline) {
       return false;
     }
     try {
-      return (
-        this.#inner.render as unknown as () => boolean
-      )();
+      this.#pickRevision++;
+      this.#submittedFrame = undefined;
+      const submitted = (this.#inner.render as unknown as () => boolean)();
+      if (submitted && this.#picking) this.#submittedFrame = Object.freeze({});
+      return submitted;
     } catch (error) {
       throw Forge3DError.from(error);
     }
@@ -3082,6 +3208,108 @@ export class Forge3DRuntime {
   async screenshot(): Promise<Blob> {
     return this.#operations.capture('screenshot',()=>this.#inner.screenshot());
   }
+  /**
+   * Prepares the current key set, which can change during compilation.
+   * After each false from render(), call prepareObjectPipelines() again and
+   * await its ready promise. Repeat until render() returns true.
+   * Check Forge3DError.details.reason before retrying. For "pending" await ready.
+   * For "capture_in_flight" await the capture. Reapply the intended state and
+   * revalidate scene identity and pipeline readiness before retrying.
+   * Stop until "offline_accumulation" ends. Do not retry "failed" (including
+   * ready rejection) or "missing_during_encoding".
+   */
+  prepareObjectPipelines(): ObjectPipelinePreparation {
+    return this.#preparePipelines("prepareObjectPipelines");
+  }
+
+  /** Independent of display readiness. During capture, generation -1 and pending 1
+   * are placeholders, not a cache generation. Await ready for subsequent preparation. */
+  preparePickPipelines(): ObjectPipelinePreparation {
+    return this.#preparePipelines("preparePickPipelines");
+  }
+
+  #preparePipelines(method: "prepareObjectPipelines" | "preparePickPipelines"): ObjectPipelinePreparation {
+    this.#assertNotDisposed();
+    this.#operations.assertDisplay();
+    if (!this.#inner[method]) throw new Forge3DError("UNSUPPORTED_FEATURE", method + " unavailable");
+    if (this.#captureInFlight()) {
+      if (method === "preparePickPipelines") {
+        const ready = this.#operations.waitForCapture().then(() => this.preparePickPipelines().ready);
+        void ready.catch(() => {}); // Polling callers may only inspect pending.
+        return { generation: -1, pending: 1, ready };
+      }
+      throw new Forge3DError("INVALID_INPUT", "Cannot prepare pipelines during capture", { reason: "capture_in_flight" });
+    }
+    try {
+      const job = this.#inner[method]();
+      return { ...job, ready: job.ready.catch(error => {
+        const failure = Forge3DError.from(error);
+        throw new Forge3DError(failure.code, failure.message, { reason: "failed", cause: failure.details });
+      }) };
+    } catch (error) {
+      throw Forge3DError.from(error);
+    }
+  }
+
+  /** Opt in before preparing the first display. Targets are allocated on demand. */
+  enableObjectPicking(warmup?: Promise<void>): void {
+    this.#assertNotDisposed();
+    if (!this.#inner.enableObjectPicking) throw new Forge3DError("UNSUPPORTED_FEATURE", "Object picking unavailable");
+    // A failed speculative warm-up falls back to the runtime's own jobs.
+    const settled = warmup?.catch(() => {});
+    this.#changePickMapping(() => {
+      let barrier: Promise<void> | undefined;
+      if (settled && !this.#picking && !this.#deviceLossError) {
+        const release = new Promise<void>(resolve => { this.#releasePickWarmup = resolve; });
+        const timer = setTimeout(this.#releasePickWarmup!, 30_000);
+        barrier = Promise.race([settled, release]).finally(() => clearTimeout(timer));
+      }
+      this.#inner.enableObjectPicking!(barrier);
+      this.#picking = true;
+    });
+  }
+
+  get submittedFrame(): object | undefined { return this.#submittedFrame; }
+
+  async pickPixel(frame: object, x: number, y: number): Promise<{ kind: "terrain" | "object"; id: number; depth: number } | null> {
+    const revision = this.#pickRevision;
+    const check = (completed = false) => {
+      this.#assertNotDisposed();
+      this.#operations.assertDisplay();
+      if (this.#deviceLossError) throw this.#deviceLossError;
+      if ((!completed && (!frame || frame !== this.#submittedFrame)) || revision !== this.#pickRevision) {
+        throw new Forge3DError("INVALID_INPUT", "Stale pick frame", { reason: "stale_frame" });
+      }
+    };
+    check();
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= this.width || y >= this.height) {
+      throw new Forge3DError("INVALID_INPUT", "Pick pixel outside the submitted canvas");
+    }
+    const samples = await this.#exclusiveReadback(async () => {
+      check();
+      return this.#inner.pickPixel!(x, y);
+    });
+    // Include mutations queued during capture cleanup, even after the native
+    // promise settles. No further yield before resolving the decoded hit.
+    check(true);
+    const depths = new Float32Array(samples.buffer, samples.byteOffset + 16, 4);
+    const owners = new Map<number, { id: number; depth: number; coverage: number }>();
+    for (let i = 0; i < 4; i++) {
+      const id = samples[i]!;
+      if (!id) continue;
+      const hit = owners.get(id) ?? { id, depth: 1, coverage: 0 };
+      hit.depth = Math.min(hit.depth, depths[i]!);
+      hit.coverage++;
+      owners.set(id, hit);
+    }
+    const ordered = [...owners.values()].sort((a,b) => a.depth - b.depth || a.id - b.id);
+    if (!ordered.length) return null;
+    const limit = ordered[0]!.depth + 8 / 0xffffff;
+    const {id, depth} = ordered.reduce((best, hit) =>
+      hit.depth <= limit && hit.coverage > best.coverage ? hit : best);
+    return { kind: id === 1 ? "terrain" : "object", id, depth };
+  }
+
   async readRgba(): Promise<Uint8Array> {
     this.#assertNotDisposed();this.#operations.assertDisplay();
     const read=this.#inner.readRgba;
@@ -3101,7 +3329,7 @@ export class Forge3DRuntime {
     const vectorTerrain = terrain?.kind === "terrain" ? terrain.terrain : undefined;
     const vectors = scene.vectors;
     const payload = vectors === undefined ? scene : { ...scene, vectorPacket: vectors === null ? null : getSceneVectorPacket(scene,scene.revision) ?? compileVectorPacket(vectors, vectorTerrain) };
-    this.#runOrQueue(() => {
+    this.#changePickMapping(() => {
       this.#inner.setScene?.(payload as SceneSnapshot);
       this.#geospatialVectorEpoch++;this.#geospatialVectorAbort?.abort();
       this.#geospatialTerrain=vectorTerrain;
@@ -3167,7 +3395,7 @@ export class Forge3DRuntime {
     const geometryRevision = input instanceof VectorLayers ? input.geometryRevision : -1;
     const highlightRevision = input instanceof VectorLayers ? input.highlightRevision : -1;
     this.#runOrQueue(() => {
-      this.#inner.setVectorLayers!(packet);
+      try { this.#inner.setVectorLayers!(packet); } finally { packet?.vertices.release(); }
       this.#vectorState = input === null ? undefined : { input, terrain: renderTerrain, geometryRevision, highlightRevision };
     });
   }
@@ -3244,11 +3472,12 @@ export class Forge3DRuntime {
       );
     return this.#inner.getEnvironmentMemoryReport();
   }
-  setScatterBatches(batches: readonly (TerrainScatterBatch | ScatterBatchInput | ScatterBatchSnapshot)[]): void {
+  setScatterBatches(batches: readonly (TerrainScatterBatch | ScatterBatchInput | ScatterBatchSnapshot)[], owners?: readonly (readonly (readonly [number, number])[])[]): void {
     this.#assertNotDisposed();
     if (!this.#inner.setScatterBatches) throw new Forge3DError("UNSUPPORTED_FEATURE", "Runtime does not support terrain scatter");
     const snapshot = normalizeScatterBatches(batches);
-    this.#runOrQueue(() => this.#inner.setScatterBatches!(snapshot));
+    const ranges = owners?.map(batch => batch.map(([end, id]) => [end, id]));
+    this.#changePickMapping(() => this.#inner.setScatterBatches!(snapshot, ranges));
   }
 
   setLightingProbes(probes: TerrainLightingProbes | TerrainProbeSnapshot | null): void {
@@ -3583,7 +3812,7 @@ export class Forge3DRuntime {
     const normalized = normalizeTerrainHeightmapInput(terrain instanceof TerrainDataset ? terrain.toTerrainInput() : terrain);
     this.#geospatialVectorEpoch++;
     this.#geospatialVectorAbort?.abort();
-    this.#runOrQueue(() => {this.#inner.setTerrain(normalized);this.#geospatialTerrain=terrain;this.#committedTerrain=normalized;});
+    this.#changePickMapping(() => {this.#inner.setTerrain(normalized);this.#geospatialTerrain=terrain;this.#committedTerrain=normalized;});
   }
 
   /**
@@ -3656,7 +3885,7 @@ export class Forge3DRuntime {
         );
       }
       await this.#operations.waitForCapture();
-      this.#runOrQueue(()=>{
+      this.#changePickMapping(()=>{
         this.#inner.setTerrain(decoded);
         this.#geospatialVectorEpoch++;
         this.#geospatialVectorAbort?.abort();
@@ -3745,6 +3974,8 @@ export class Forge3DRuntime {
         ? {}
         : { previousCamera: normalizeCameraInput(options.previousCamera) }),
     });
+    this.#pickRevision++;
+    this.#submittedFrame = undefined;
     this.#operations.beginOffline(()=>begin.call(this.#inner,native));
   }
 
@@ -3874,13 +4105,13 @@ export class Forge3DRuntime {
   setCamera(camera: CameraInput): void {
     this.#assertNotDisposed();
     const normalized = normalizeCameraInput(camera);
-    this.#runOrQueue(() => this.#inner.setCamera(normalized));
+    this.#changePickMapping(() => this.#inner.setCamera(normalized));
   }
 
   resize(size: ResizeInput): void {
     this.#assertNotDisposed();
     const normalized = normalizeResizeInput(size);
-    this.#runOrQueue(() => {
+    this.#changePickMapping(() => {
       this.#inner.resize(normalized);
       this.#width = Math.round(normalized.width * normalized.devicePixelRatio);
       this.#height = Math.round(normalized.height * normalized.devicePixelRatio);
@@ -3894,13 +4125,29 @@ export class Forge3DRuntime {
     }
     this.#deviceLostHandler = undefined;
     this.#pendingDeviceLoss = undefined;
+    this.#releasePickWarmup?.();
     this.#detachDeviceLostRegistration?.();
     this.#detachDeviceLostRegistration = undefined;
+    this.#submittedFrame = undefined;
     this.#operations.dispose();
   }
   #captureInFlight():boolean{return this.#operations.capturing;}
   #assertNotDisposed():void{this.#operations.assertLive();}
-  #runOrQueue(operation:()=>void):void{this.#operations.mutate(operation);}
+  // Owners, terrain geometry and projection (including the camera) determine
+  // what a submitted pixel means. Invalidate active reads at request time.
+  #changePickMapping(operation: () => void): void {
+    this.#pickRevision++;
+    this.#runOrQueue(operation);
+  }
+
+  #runOrQueue(operation: () => void): void {
+    // Every applied setter retires the token for NEW reads. Display-only
+    // changes cannot affect samples already captured against this submission.
+    this.#operations.mutate(() => {
+      this.#submittedFrame = undefined;
+      operation();
+    });
+  }
 
 }
 

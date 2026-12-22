@@ -18,10 +18,14 @@ thread_local! { static CACHES: RefCell<HashMap<usize, Cache>> = RefCell::new(Has
 fn key(device: &wgpu::Device) -> usize {
     device as *const wgpu::Device as usize
 }
+pub(super) fn prune() {
+    CACHES.with(|all| all.borrow_mut().retain(|_, c| c.device.strong_count() > 0));
+}
+
 pub(super) fn register(device: &Rc<wgpu::Device>) {
+    prune();
     CACHES.with(|all| {
         let mut all = all.borrow_mut();
-        all.retain(|_, c| c.device.strong_count() > 0);
         all.entry(key(device)).or_insert_with(|| Cache {
             device: Rc::downgrade(device),
             ..Default::default()

@@ -405,11 +405,15 @@ fn pixel_bytes(width: u32, height: u32, per_pixel: u64) -> u64 {
 }
 
 pub(crate) fn ensure_no_offline(runtime: &Forge3DRuntime) -> Result<(), WebError> {
-    if runtime.offline.is_some() {
+    check_offline_session(runtime.offline.is_some())
+}
+
+fn check_offline_session(active: bool) -> Result<(), WebError> {
+    if active {
         return Err(WebError::new(
             Forge3DErrorCode::InvalidInput,
             "An offline accumulation session is active; end it before mutating or reading the display frame",
-        ));
+        ).with_reason("offline_accumulation"));
     }
     Ok(())
 }
@@ -634,7 +638,7 @@ fn create_session(
         false,
         Some(initial.base.view_projection),
     );
-    super::frame::end(runtime, &mut encoder, Mode::Offline);
+    super::frame::end(runtime, &mut encoder, Mode::Offline)?;
     for (source, destination) in [
         (&session.targets.depth, &session.targets.depth_ref),
         (&session.targets.id, &session.targets.id_ref),
@@ -648,7 +652,7 @@ fn create_session(
             height,
         );
     }
-    super::frame::submit(runtime, context, encoder, Mode::Offline);
+    super::frame::submit(runtime, context, encoder, Mode::Offline)?;
     Ok(session)
 }
 
@@ -772,7 +776,7 @@ async fn accumulate_samples(
             true,
             Some(uniform.base.view_projection),
         );
-        super::frame::end(runtime, &mut encoder, Mode::Offline);
+        super::frame::end(runtime, &mut encoder, Mode::Offline)?;
         let pipelines = runtime.offline_pipelines.as_ref().ok_or_else(|| {
             WebError::new(
                 Forge3DErrorCode::InternalError,
@@ -786,7 +790,7 @@ async fn accumulate_samples(
             session.width,
             session.height,
         );
-        super::frame::submit(runtime, &context, encoder, Mode::Offline);
+        super::frame::submit(runtime, &context, encoder, Mode::Offline)?;
         session.total_samples += 1;
     }
     wait_for_queue(&context).await?;

@@ -34,7 +34,7 @@
     },
     {
       "path": "crates/forge3d-web/tests/playwright/w06_capture.spec.ts",
-      "sha256": "01c6a2bc703dcd1e6f93a3b4b262397e8d2928ccbb82bc0d13ae871dc215ac2b",
+      "sha256": "a31a99ac43e65bd3a0a6c0c14902073419e1b36d7f682efeb039ed6093a85687",
       "snapshot": "evidence-sources/tests/playwright/w06_capture.spec.ts.txt"
     },
     {
@@ -44,12 +44,12 @@
     },
     {
       "path": "crates/forge3d-web/tests/unit/scene.test.ts",
-      "sha256": "fad66b1cbe592cee538d73322ff34021b0b54262ba44c6d245c9edecf794dade",
+      "sha256": "6f31ce914533210a44c245dc34eef7346d5f02c200e92132ef1e9736f08048a0",
       "snapshot": "evidence-sources/tests/unit/scene.test.ts.txt"
     },
     {
       "path": "crates/forge3d-web/tests/unit/session.test.ts",
-      "sha256": "b4f38f4daf1f1965b15a9eb15875fc02f7f71acad721930df51f612573349ba0",
+      "sha256": "79f181182938854fcf1a735b32fdd482d42aee22ce7de08983cd7a525fe729f3",
       "snapshot": "evidence-sources/tests/unit/session.test.ts.txt"
     },
     {
@@ -179,7 +179,7 @@
     },
     {
       "path": "crates/forge3d-web/tests/unit/vector.test.ts",
-      "sha256": "8fa4f7dbee6db682cb836c86553d6941a8c68d4316627ff4fa505f4ddb8c4106",
+      "sha256": "85d79ca7ebbb72f05de667ba962389a5bbdaa7b2f95427dede7e6261967a57ff",
       "snapshot": "evidence-sources/tests/unit/vector.test.ts.txt"
     },
     {
@@ -194,7 +194,7 @@
     },
     {
       "path": "crates/forge3d-web/examples/test-w09.html",
-      "sha256": "5b740fb4c7be155598193dc04dde688e96c1b89ee7cc3180b446834199f88981",
+      "sha256": "142f9af431c03c133385b6d5420d6bef01cfb7ed253641f21672e840e2b00963",
       "snapshot": "evidence-sources/examples/test-w09.html.txt"
     },
     {
@@ -269,7 +269,7 @@
     },
     {
       "path": "crates/forge3d-web/tests/unit/materials.test.ts",
-      "sha256": "072503b7ed499d2b5c73c73263aecdbf02229607cbd7c8301599a71cd63b395d",
+      "sha256": "9d6e4f4a312520dfd7f6e34148c630f89e9170c5bc2f453d3beef62c1de6e7eb",
       "snapshot": "evidence-sources/tests/unit/materials.test.ts.txt"
     },
     {
@@ -299,7 +299,7 @@
     },
     {
       "path": "crates/forge3d-web/examples/test-w11-postfx.html",
-      "sha256": "19b6cb08758b3bf13a5a9b6385b56bf61b3c13ee0b72099b0c7186a2d31d6c13",
+      "sha256": "002d49290b5becd92ab5a67feff3cc6fc6685f5c4762efdcf0aad511b823e473",
       "snapshot": "evidence-sources/examples/test-w11-postfx.html.txt"
     },
     {
@@ -444,7 +444,7 @@
     },
     {
       "path": "crates/forge3d-web/tests/playwright/w18_mapscene.spec.ts",
-      "sha256": "9aafa267df2daeecfbff69e7ea4beeb55b3c71fa07c25f4a1751ab3a06af23ba",
+      "sha256": "84fe44c3807995cdd02708dad29d689eacb49f203f31a1302848998a9c8c2c02",
       "snapshot": "evidence-sources/tests/playwright/w18_mapscene.spec.ts.txt"
     },
     {

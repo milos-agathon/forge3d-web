@@ -1,7 +1,9 @@
 use crate::error::{Forge3dError, Result};
+use std::collections::HashSet;
 
-pub const MAX_MATERIALS: u32 = 256;
-pub const PACKED_MATERIAL_BYTES: usize = 64;
+pub const DEFAULT_MATERIALS: u32 = 256;
+pub const MAX_MATERIALS: u32 = 1_048_576;
+pub const PACKED_MATERIAL_BYTES: usize = 208;
 pub const MATERIAL_UNIFORM_BYTES: usize = 16;
 
 // Route kinds packed into PackedMaterial::route_kind for GPU diagnostics.
@@ -15,7 +17,14 @@ pub const MATERIAL_FLAG_NORMAL_TEXTURE: u32 = 2;
 pub const MATERIAL_FLAG_METALLIC_ROUGHNESS_TEXTURE: u32 = 4;
 pub const MATERIAL_FLAG_OCCLUSION_TEXTURE: u32 = 8;
 pub const MATERIAL_FLAG_EMISSIVE_TEXTURE: u32 = 16;
-pub const MATERIAL_TEXTURE_FLAGS_MASK: u32 = 0x1f;
+pub const MATERIAL_FLAG_CLEARCOAT_TEXTURE: u32 = 1 << 12;
+pub const MATERIAL_FLAG_CLEARCOAT_ROUGHNESS_TEXTURE: u32 = 1 << 13;
+pub const MATERIAL_FLAG_CLEARCOAT_NORMAL_TEXTURE: u32 = 1 << 14;
+pub const MATERIAL_FLAG_SPECULAR_TEXTURE: u32 = 1 << 19;
+pub const MATERIAL_FLAG_SPECULAR_COLOR_TEXTURE: u32 = 1 << 20;
+pub const MATERIAL_FLAG_TRANSMISSION_TEXTURE: u32 = 1 << 21;
+pub const MATERIAL_TEXTURE_FLAGS_MASK: u32 = 0x701f | MATERIAL_FLAG_SPECULAR_TEXTURE
+    | MATERIAL_FLAG_SPECULAR_COLOR_TEXTURE | MATERIAL_FLAG_TRANSMISSION_TEXTURE | (0xff << 22);
 
 pub const CANONICAL_BRDF_MODELS: [&str; 13] = [
     "lambert",
@@ -125,6 +134,19 @@ pub struct PackedMaterial {
     pub base_color: [f32; 4],
     pub surface: [f32; 4],
     pub lobes: [f32; 4],
+    /// RGB emissive factor and dielectric specular weight.
+    pub emission: [f32; 4],
+    pub texture_factors: [f32; 4],
+    /// Dielectric specular colour (RGB) and thin-surface transmission factor.
+    pub specular_color: [f32; 4],
+    /// IOR, anisotropy rotation, thickness and dispersion.
+    pub optical: [f32; 4],
+    pub sheen_layer: [f32; 4],
+    pub iridescence: [f32; 4],
+    pub attenuation: [f32; 4],
+    pub volume_scale: [f32; 4],
+    /// Diffuse roughness and bump-map strength; the last two lanes are padding.
+    pub diffuse_bump: [f32; 4],
 }
 
 #[repr(C, align(16))]
@@ -147,6 +169,65 @@ pub struct Material {
     pub subsurface: f32,
     pub anisotropy: f32,
     pub flags: u32,
+    pub raster: MaterialRaster,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[repr(u32)]
+pub enum MaterialAlpha {
+    #[default]
+    Legacy,
+    Opaque,
+    Mask,
+    Blend,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MaterialRaster {
+    pub alpha: MaterialAlpha,
+    pub alpha_cutoff: f32,
+    pub double_sided: Option<bool>,
+    pub emission: Option<[f32; 3]>,
+    pub normal_scale: [f32; 2],
+    pub occlusion_strength: f32,
+    pub clearcoat_roughness: Option<f32>,
+    pub clearcoat_normal_scale: f32,
+    pub specular_factor: f32,
+    pub specular_color_factor: [f32; 3],
+    pub ior: f32,
+    pub transmission_factor: f32,
+    pub sheen_color: [f32; 3],
+    pub sheen_roughness: f32,
+    pub iridescence: f32,
+    pub film_ior: f32,
+    pub film_thickness: [f32; 2],
+    pub anisotropy_rotation: f32,
+    pub thickness: f32,
+    pub attenuation_color: [f32; 3],
+    pub attenuation_distance: Option<f32>,
+    pub volume_scale: [f32; 3],
+    pub dispersion: f32,
+    pub diffuse_roughness: f32,
+    pub bump_scale: f32,
+    pub display_aces: bool,
+    pub environment_opt_in: bool,
+    pub three_physical_environment: bool,
+    pub unlit: bool,
+    pub coverage_marker: Option<bool>,
+}
+
+impl Default for MaterialRaster {
+    fn default() -> Self {
+        Self { alpha: MaterialAlpha::Legacy, alpha_cutoff: 0.5, double_sided: None,
+            emission: None, normal_scale: [1.0; 2], occlusion_strength: 1.0,
+            clearcoat_roughness: None, clearcoat_normal_scale: 1.0, specular_factor: 1.0,
+            specular_color_factor: [1.0; 3], ior: 1.5, transmission_factor: 0.0, display_aces: false,
+            sheen_color: [0.0; 3], sheen_roughness: 0.0, iridescence: 0.0, film_ior: 1.3,
+            film_thickness: [100.0, 400.0], anisotropy_rotation: 0.0, thickness: 0.0,
+            attenuation_color: [1.0; 3], attenuation_distance: None, volume_scale: [1.0; 3], dispersion: 0.0,
+            diffuse_roughness: 0.0, bump_scale: 1.0,
+            environment_opt_in: false, three_physical_environment: false, unlit: false, coverage_marker: None }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -299,12 +380,13 @@ pub fn default_material() -> Material {
         subsurface: 0.0,
         anisotropy: 0.0,
         flags: 0,
+        raster: MaterialRaster::default(),
     }
 }
 
 pub fn default_state() -> MaterialState {
     MaterialState {
-        max_materials: MAX_MATERIALS,
+        max_materials: DEFAULT_MATERIALS,
         slots: vec![MaterialSlot {
             slot: "default".to_string(),
             index: 0,
@@ -353,8 +435,47 @@ impl Material {
         if self.flags & !MATERIAL_TEXTURE_FLAGS_MASK != 0 {
             return Err(invalid(
                 "material.flags",
-                "only texture presence bits 0..4 may be set",
+                "only material texture presence bits may be set",
             ));
+        }
+        let raster = &self.raster;
+        if !raster.bump_scale.is_finite() || ![raster.sheen_roughness, raster.iridescence, raster.diffuse_roughness].into_iter().all(|v| (0.0..=1.0).contains(&v))
+            || !raster.sheen_color.iter().chain(&raster.attenuation_color).all(|v| (0.0..=1.0).contains(v))
+            || !raster.film_ior.is_finite() || raster.film_ior < 1.0 || !raster.anisotropy_rotation.is_finite()
+            || !raster.film_thickness.iter().chain(&raster.volume_scale).chain([&raster.thickness, &raster.dispersion])
+                .all(|v| v.is_finite() && *v >= 0.0) || raster.film_thickness[0] > raster.film_thickness[1]
+            || raster.attenuation_distance.is_some_and(|v| !v.is_finite() || v <= 0.0) {
+            return Err(invalid("material.optical", "invalid sheen, iridescence, anisotropy or volume factors"));
+        }
+        if !raster.alpha_cutoff.is_finite() || raster.alpha_cutoff < 0.0 {
+            return Err(invalid("material.alphaCutoff", "must be finite and nonnegative"));
+        }
+        if !(0.0..=1.0).contains(&raster.occlusion_strength) {
+            return Err(invalid("material.occlusionStrength", "must be finite and in the 0..1 range"));
+        }
+        if raster.clearcoat_roughness.is_some_and(|value| !(0.0..=1.0).contains(&value)) {
+            return Err(invalid("material.clearcoatRoughness", "must be finite and in the 0..1 range"));
+        }
+        if !raster.clearcoat_normal_scale.is_finite() {
+            return Err(invalid("material.clearcoatNormalScale", "must be finite"));
+        }
+        if !(0.0..=1.0).contains(&raster.specular_factor) {
+            return Err(invalid("material.specularFactor", "must be finite and in the 0..1 range"));
+        }
+        if raster.specular_color_factor.iter().any(|&value| !value.is_finite() || value < 0.0) {
+            return Err(invalid("material.specularColorFactor", "must contain finite nonnegative components"));
+        }
+        if !raster.ior.is_finite() || raster.ior < 1.0 {
+            return Err(invalid("material.ior", "must be finite and at least 1"));
+        }
+        if !(0.0..=1.0).contains(&raster.transmission_factor) {
+            return Err(invalid("material.transmissionFactor", "must be finite and in the 0..1 range"));
+        }
+        if raster.emission.is_some_and(|rgb| rgb.into_iter().any(|v| !v.is_finite() || v < 0.0)) {
+            return Err(invalid("material.emissive", "must contain finite nonnegative components"));
+        }
+        if raster.normal_scale.iter().any(|v| !v.is_finite()) {
+            return Err(invalid("material.normalScale", "must contain finite components"));
         }
         Ok(self.clone())
     }
@@ -364,14 +485,38 @@ impl Material {
         let model = BrdfModel::from_name(self.route.model).unwrap_or(BrdfModel::CookTorranceGgx);
         let effective =
             BrdfModel::from_name(self.route.effective_model).unwrap_or(model.effective());
+        let raster = &self.raster;
+        let mut flags = self.flags & MATERIAL_TEXTURE_FLAGS_MASK;
+        flags |= (raster.alpha as u32) << 5;
+        if let Some(double) = raster.double_sided { flags |= if double { 2 << 7 } else { 1 << 7 }; }
+        if raster.unlit { flags |= 1 << 9; }
+        if let Some(red) = raster.coverage_marker { flags |= if red { 2 << 10 } else { 1 << 10 }; }
+        if raster.clearcoat_roughness.is_some() { flags |= 1 << 15; }
+        if raster.display_aces { flags |= 1 << 16; }
+        if raster.environment_opt_in { flags |= 1 << 17; }
+        if raster.three_physical_environment { flags |= 1 << 30; }
+        if raster.emission.is_some() { flags |= 1 << 18; }
+        let [r, g, b] = raster.emission.unwrap_or([0.0; 3]);
         PackedMaterial {
             brdf: model as u32,
             effective_brdf: effective as u32,
             route_kind: self.route.implementation.route_kind(),
-            flags: self.flags & MATERIAL_TEXTURE_FLAGS_MASK,
+            flags,
             base_color: self.base_color,
             surface: [self.metallic, self.roughness, self.sheen, self.clearcoat],
-            lobes: [self.subsurface, self.anisotropy, 0.0, 0.0],
+            lobes: [self.subsurface, self.anisotropy, raster.clearcoat_roughness.unwrap_or(0.0),
+                if raster.clearcoat_roughness.is_some() { raster.clearcoat_normal_scale } else { 0.0 }],
+            emission: [r, g, b, raster.specular_factor],
+            texture_factors: [raster.normal_scale[0], raster.normal_scale[1], raster.occlusion_strength, raster.alpha_cutoff],
+            specular_color: [raster.specular_color_factor[0], raster.specular_color_factor[1],
+                raster.specular_color_factor[2], raster.transmission_factor],
+            optical: [raster.ior, raster.anisotropy_rotation, raster.thickness, raster.dispersion],
+            sheen_layer: [raster.sheen_color[0], raster.sheen_color[1], raster.sheen_color[2], raster.sheen_roughness],
+            iridescence: [raster.iridescence, raster.film_ior, raster.film_thickness[0], raster.film_thickness[1]],
+            attenuation: [raster.attenuation_color[0], raster.attenuation_color[1], raster.attenuation_color[2],
+                raster.attenuation_distance.unwrap_or(0.0)],
+            diffuse_bump: [raster.diffuse_roughness, raster.bump_scale, 0.0, 0.0],
+            volume_scale: [raster.volume_scale[0], raster.volume_scale[1], raster.volume_scale[2], 0.0],
         }
     }
 }
@@ -381,14 +526,16 @@ impl MaterialState {
         if self.max_materials == 0 || self.max_materials > MAX_MATERIALS {
             return Err(invalid(
                 "materials.maxMaterials",
-                "must be an integer between 1 and 256",
+                format!("must be an integer between 1 and {MAX_MATERIALS}"),
             ));
         }
         if self.slots.len() > self.max_materials as usize {
             return Err(invalid("materials", "material count exceeds maxMaterials"));
         }
         let mut default_seen = false;
-        for (position, slot) in self.slots.iter().enumerate() {
+        let mut names = HashSet::with_capacity(self.slots.len());
+        let mut indices = HashSet::with_capacity(self.slots.len());
+        for slot in &self.slots {
             if slot.slot.is_empty() {
                 return Err(invalid("materials.slot", "slot names must be nonempty"));
             }
@@ -407,16 +554,10 @@ impl MaterialState {
                 }
                 default_seen = true;
             }
-            if self.slots[..position]
-                .iter()
-                .any(|other| other.slot == slot.slot)
-            {
+            if !names.insert(&slot.slot) {
                 return Err(invalid("materials.slot", "slot names must be unique"));
             }
-            if self.slots[..position]
-                .iter()
-                .any(|other| other.index == slot.index)
-            {
+            if !indices.insert(slot.index) {
                 return Err(invalid("materials.slot", "slot indices must be unique"));
             }
             slot.material.validated()?;
@@ -440,15 +581,7 @@ impl MaterialState {
             .map(|index| index + 1)
             .unwrap_or(1) as usize;
         let mut packed = vec![
-            PackedMaterial {
-                brdf: 0,
-                effective_brdf: 0,
-                route_kind: 0,
-                flags: 0,
-                base_color: [0.0; 4],
-                surface: [0.0; 4],
-                lobes: [0.0; 4],
-            };
+            bytemuck::Zeroable::zeroed();
             lane_count
         ];
         for slot in &self.slots {
@@ -496,13 +629,14 @@ fn half_vector(view: [f32; 3], light: [f32; 3]) -> [f32; 3] {
     normalize_or(add3(view, light), [0.0, 1.0, 0.0])
 }
 
+fn dielectric_reflectance(ior: f32) -> f32 {
+    ((ior - 1.0) / (ior + 1.0)).powi(2)
+}
+
 fn f0_color(material: &Material) -> [f32; 3] {
     let base = material.base_color;
-    [
-        0.04 + (base[0] - 0.04) * material.metallic,
-        0.04 + (base[1] - 0.04) * material.metallic,
-        0.04 + (base[2] - 0.04) * material.metallic,
-    ]
+    let dielectric = dielectric_reflectance(material.raster.ior);
+    std::array::from_fn(|i| dielectric + (base[i] - dielectric) * material.metallic)
 }
 
 fn schlick(cos_theta: f32, f0: [f32; 3]) -> [f32; 3] {
@@ -560,14 +694,30 @@ fn cook_torrance(
     };
     let k = material.roughness.max(1e-3) * 0.5;
     let g = (smith_g1(ndotl, k) * smith_g1(ndotv, k)).min(1.0);
-    let f = schlick(vdoth, f0_color(material));
+    let weight = material.raster.specular_factor;
+    let color = material.raster.specular_color_factor;
+    let white = color == [1.0; 3];
+    let curve = (1.0 - vdoth).powi(5);
+    let reflectance = dielectric_reflectance(material.raster.ior);
+    let dielectric_f0 = color.map(|channel| (reflectance * channel).min(1.0) * weight);
+    let f = if (weight == 1.0 && white) || material.metallic == 1.0 {
+        schlick(vdoth, f0_color(material))
+    } else {
+        let dielectric = 1.0 - material.metallic;
+        let grazing = 1.0 - (1.0 - weight) * dielectric;
+        std::array::from_fn(|i| {
+            let f0 = dielectric_f0[i] * dielectric + material.base_color[i] * material.metallic;
+            f0 + curve * (grazing - f0)
+        })
+    };
     let spec_scale = (d * g) / (4.0 * ndotv * ndotl);
     let diffuse = diffuse_lambert(material);
-    [
-        diffuse[0] * (1.0 - f[0]) + f[0] * spec_scale,
-        diffuse[1] * (1.0 - f[1]) + f[1] * spec_scale,
-        diffuse[2] * (1.0 - f[2]) + f[2] * spec_scale,
-    ]
+    let diffuse_f = if white { f } else {
+        let max_f0 = dielectric_f0[0].max(dielectric_f0[1]).max(dielectric_f0[2]);
+        [max_f0 + curve * (weight - max_f0); 3]
+    };
+    std::array::from_fn(|i| diffuse[i] * (1.0 - diffuse_f[i]) * (1.0 - material.raster.transmission_factor)
+        + f[i] * spec_scale)
 }
 
 fn oren_nayar(material: &Material, n: [f32; 3], v: [f32; 3], l: [f32; 3]) -> [f32; 3] {

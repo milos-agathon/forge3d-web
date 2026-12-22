@@ -236,6 +236,66 @@ Cache `.wasm` assets with immutable content hashing, or invalidate the wasm asse
 See `docs/browser-api.md` for the stable TypeScript contract, lifecycle rules,
 and error codes.
 
+### Object pipeline preparation
+
+`runtime.prepareObjectPipelines()` reports the current pipeline key set and a
+`ready` promise. Its `generation` counts changes to that key set. Different scenes
+can share the same keys, so pair the generation with your own scene identity.
+
+While required object pipelines are pending, `runtime.render()` returns `false`
+and the canvas keeps its last frame, which may show an earlier scene. The key
+set can change during compilation. After each `false`, call
+`runtime.prepareObjectPipelines()` again and await its new `ready` promise.
+Repeat until `render()` returns `true`.
+
+```ts
+while (!runtime.render()) {
+  await runtime.prepareObjectPipelines().ready;
+}
+```
+
+If a required pipeline fails to compile, `ready` rejects and `render()` throws
+a `Forge3DError` with `details.reason === "failed"`. Remove the affected batch
+or replace the runtime before retrying.
+
+**Breaking change from the previous release.** On a cold scene, even an
+awaited `runtime.readRgba()` or `runtime.capture()` can now reject with
+`details.reason === "pending"` while object pipelines compile. If you own
+the runtime and keep the scene fixed, wait after applying all setters and
+before reading or capturing. Neither operation needs an extra display frame.
+
+```ts
+await runtime.prepareObjectPipelines().ready;
+const pixels = await runtime.readRgba();
+const capture = await runtime.capture();
+```
+
+If the scene can change while waiting, check that it is still current.
+On `"pending"`, prepare the current keys again and retry only the intended
+operation. Propagate compilation failures.
+
+`MapScene.render()` waits for its own object pipelines. You can abort via
+`signal`. Compilation errors propagate and a 30-second preparation timeout
+rejects with `SHADER_COMPILATION_FAILED` and `details.reason === "timeout"`.
+An idle viewer schedules one redraw when its pending pipelines become ready
+if the same runtime and scene are still active. A failed job for the current
+scene goes to the viewer's error handler.
+
+With picking enabled, save `submittedFrame` after a successful `render()`,
+await `preparePickPipelines().ready` and pass the token to `pickPixel()`.
+A new render or a change to owners, geometry or projection invalidates the pick.
+
+Check `Forge3DError.details.reason` before retrying preparation or a readback.
+
+- For `"pending"`, await `ready`. For `"capture_in_flight"`, await the active
+  capture. In either case, reapply the intended state and revalidate the scene
+  and pipeline readiness before retrying.
+- For `"offline_accumulation"`, stop until the offline session ends.
+- Stop on `"failed"` (including a rejected `ready`) or `"missing_during_encoding"`
+  (a required pipeline was absent).
+
+Error codes alone do not distinguish these cases.
+
 ## Current Surface And Parity Gaps
 
 The current package includes canvas-backed WebGPU rendering, camera and resize

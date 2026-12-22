@@ -15,6 +15,7 @@ pub struct RuntimeOptions {
     pub device_pixel_ratio: Option<f64>,
     #[serde(default)]
     pub clear_color: Option<[f32; 4]>,
+    pub transmission_preview: Option<TransmissionPreview>,
     #[serde(default)]
     pub alpha_mode: AlphaModeOption,
     #[serde(default)]
@@ -29,6 +30,13 @@ pub struct RuntimeOptions {
     pub overflow_policy: OverflowPolicyOption,
     #[serde(default)]
     pub timestamp_mode: TimestampModeOption,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TransmissionPreview {
+    pub background_color: [f32; 3],
+    pub exposure_scale: f32,
 }
 
 impl RuntimeOptions {
@@ -103,6 +111,13 @@ impl RuntimeOptions {
                         format!("clearColor[{index}] must be finite and in the range [0, 1]"),
                     ));
                 }
+            }
+        }
+        if let Some(preview) = self.transmission_preview {
+            if !preview.background_color.into_iter().all(|channel| (0.0..=1.0).contains(&channel))
+                || !preview.exposure_scale.is_finite() || preview.exposure_scale <= 0.0
+            {
+                return Err(WebError::new(Forge3DErrorCode::InvalidInput, "Invalid transmissionPreview colour or exposure"));
             }
         }
         if let Some(budget) = self.memory_budget_bytes {
@@ -1287,6 +1302,7 @@ impl Default for RuntimeOptions {
             height: None,
             device_pixel_ratio: None,
             clear_color: None,
+            transmission_preview: None,
             alpha_mode: AlphaModeOption::Premultiplied,
             color_space: ColorSpaceOption::Srgb,
             diagnostics: false,

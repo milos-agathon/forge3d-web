@@ -85,6 +85,7 @@ const mesh:MeshBuffers=subdivideMesh(attachMeshTangents(generatePrimitive('plane
     "mesh-buildings.html",
     "w15-geometry.js",
     "w15-worker.js",
+    "object-pipelines.js",
   ])
     writeFileSync(
       join(consumer, "examples", name),

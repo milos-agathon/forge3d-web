@@ -17,9 +17,15 @@ export function validateScatterMesh(mesh: ScatterMesh): ScatterMesh {
   for (const x of mesh.normals) finite(x, "normal");
   for (const i of mesh.indices) if (i >= mesh.positions.length / 3) scatterInvalid("index out of bounds");
   const result: ScatterMesh = { positions: mesh.positions.slice(), normals: mesh.normals.slice(), indices: mesh.indices.slice() };
-  for (const [key,width] of [["uvs",2],["tangents",4]] as const) {
-    const data=mesh[key];
-    if(data!==undefined){if(!(data instanceof Float32Array)||data.length!==0&&data.length!==mesh.positions.length/3*width)scatterInvalid(`${key} count mismatch`);for(const x of data)finite(x,key);result[key]=data.slice();}
+  const vertices = mesh.positions.length / 3;
+  for (const [key, widths] of [["uvs", [2]], ["textureUvs", [16, 20, 32, 36]], ["tangents", [4]], ["colors", [4]]] as const) {
+    const data = mesh[key];
+    if (data === undefined) continue;
+    if (!(data instanceof Float32Array) || (data.length !== 0 && !widths.some(width => data.length === vertices * width))) {
+      scatterInvalid(`${key} count mismatch`);
+    }
+    for (const value of data) finite(value, key);
+    result[key] = data.slice();
   }
   return result;
 }

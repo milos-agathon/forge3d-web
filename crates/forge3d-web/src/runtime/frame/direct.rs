@@ -1,4 +1,5 @@
 use super::super::Forge3DRuntime;
+use crate::runtime::scatter::{OpticalTarget, ScatterLayer};
 pub(in crate::runtime) fn encode_scene_render_pass(
     runtime: &Forge3DRuntime,
     encoder: &mut wgpu::CommandEncoder,
@@ -8,7 +9,10 @@ pub(in crate::runtime) fn encode_scene_render_pass(
     preserve_depth: bool,
 ) {
     let destination = view;
-    let view = runtime.environment.as_ref().map_or(view, |e| &e.world.view);
+    let world = runtime.environment.as_ref().map_or(view, |e| &e.world.view);
+    let transmission = runtime.scatter.as_ref().filter(|scatter| scatter.has_transmission(runtime));
+    let copyable_world = transmission.and_then(|scatter| scatter.transmission_world(runtime, world));
+    let view = copyable_world.as_ref().unwrap_or(world);
     if let Some(e) = &runtime.environment {
         e.reflection.encode(runtime, encoder);
     }
@@ -21,6 +25,7 @@ pub(in crate::runtime) fn encode_scene_render_pass(
                 depth_ops: Some(wgpu::Operations {
                     load: wgpu::LoadOp::Clear(1.0),
                     store: if preserve_depth
+                        || transmission.is_some()
                         || runtime.environment.is_some()
                         || runtime.vectors.is_some()
                     {
@@ -91,10 +96,36 @@ pub(in crate::runtime) fn encode_scene_render_pass(
             }
         }
         if let Some(scatter) = runtime.scatter.as_ref() {
-            scatter.draw(&mut render_pass, runtime, None);
+            let layer = if transmission.is_some() { ScatterLayer::Opaque } else { ScatterLayer::All };
+            scatter.draw(&mut render_pass, runtime, None, layer);
         }
     }
 
+    let backdrop = transmission.filter(|_| runtime.depth_attachment.is_some())
+        .and_then(|scatter| scatter.copy_transmission_backdrop(runtime, encoder, view));
+    if let (Some(scatter), Some(depth), Some(backdrop)) = (transmission, &runtime.depth_attachment, &backdrop) {
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("forge3d-web-transmission-pass"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view, depth_slice: None, resolve_target: None,
+                ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
+            })],
+            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                view: &depth.view,
+                depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }),
+                stencil_ops: None,
+            }),
+            occlusion_query_set: None,
+            timestamp_writes: None,
+            multiview_mask: None,
+        });
+        scatter.draw_transmission(&mut pass, runtime, backdrop, OpticalTarget {
+            format: view.texture().format(), capture: None, samples: 1, postfx: false,
+        });
+        scatter.draw(&mut pass, runtime, None, ScatterLayer::Blend);
+    }
+
+    super::coverage::encode(runtime, encoder, view, false, backdrop.as_ref());
     if let (Some(depth), Some(surface)) = (&runtime.depth_attachment, &runtime.surface_state) {
         let format = runtime
             .environment
@@ -115,6 +146,9 @@ pub(in crate::runtime) fn encode_scene_render_pass(
             destination,
             surface.config.format,
         );
+    }
+    if let (Some(scatter), Some(world)) = (transmission, copyable_world.as_ref()) {
+        scatter.present_transmission_world(runtime, encoder, world, destination);
     }
     let view = destination;
 

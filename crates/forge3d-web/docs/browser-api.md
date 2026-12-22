@@ -20,6 +20,14 @@ For `MapScene.saveBundle`, `MapScene.loadBundle`, local Mapbox styles and atomic
 
 For W09 population, wind, local SH/reflection lighting, reports and recovery,
 see [Terrain scatter and probes](terrain-scatter-probes.md).
+
+Scatter, mesh and building pipelines use 16 fragment textures on devices
+with a negotiated `maxSampledTexturesPerShaderStage` of 16 or 17. The five
+core material maps, three clearcoat maps and transmission remain available.
+Use scalar specular strength and constant specular color on these devices.
+Supplying a `specular` or `specularColor` texture fails material admission with
+`UNSUPPORTED_FEATURE`. Devices with 18 or more slots support both maps.
+
 `Forge3DWorkerRenderer.setCamera(camera): Promise<void>` copies the camera to
 the worker session. Await it before `render()` or `readRgba()`; the retained
 camera is replayed with the scene after worker recovery.
@@ -107,7 +115,8 @@ surface is:
 - `runtime.setCamera(camera): void`
 - `runtime.resize(size): void`
 - `runtime.render(): boolean` (`true` only when commands were submitted and
-  presented; `false` for a timeout/occluded surface)
+  presented, `false` for a timeout, an occluded surface or pending object pipelines)
+- `runtime.prepareObjectPipelines(): ObjectPipelinePreparation`
 - `runtime.screenshot(): Promise<Blob>`
 - `runtime.readTerrainHeights(): Promise<Float32Array>`
 - `runtime.computeTerrainAnalysis(terrain, request): Promise<TerrainComputeResult>`
@@ -186,6 +195,83 @@ animation frame; it does not submit synchronously. `setTerrain()`, a successfull
 resolved `setTerrainFromSource()`, `setView()`, `resetView()`, and `resize()`
 also mark the viewer dirty. The viewer does not run a continuous rendering loop
 while idle. `Forge3DRuntime.render()` remains immediate.
+
+`runtime.prepareObjectPipelines()` provides a `ready` promise for the current
+pipeline keys. Different scenes can share keys and the same generation.
+While required object pipelines are pending, `runtime.render()` returns `false`
+and the canvas keeps its last frame, which may show an earlier scene. The key
+set can change during compilation. After each `false`, call
+`runtime.prepareObjectPipelines()` again and await its new `ready` promise.
+Repeat until `render()` returns `true`.
+
+```ts
+while (!runtime.render()) {
+  await runtime.prepareObjectPipelines().ready;
+}
+```
+
+If a required pipeline fails to compile, `ready` rejects and `render()` throws
+a `Forge3DError` with `details.reason === "failed"`. Remove the affected batch
+or replace the runtime before retrying.
+
+**Breaking change from the previous release.** On a cold scene, even an
+awaited `runtime.readRgba()` or `runtime.capture()` can now reject with
+`details.reason === "pending"` while object pipelines compile. If you own
+the runtime and keep the scene fixed, wait after applying all setters and
+before reading or capturing. Neither operation needs an extra display frame.
+
+```ts
+await runtime.prepareObjectPipelines().ready;
+const pixels = await runtime.readRgba();
+const capture = await runtime.capture();
+```
+
+If the scene can change while waiting, check that it is still current.
+On `"pending"`, prepare the current keys again and retry only the intended
+operation. Propagate compilation failures.
+
+`MapScene.render()` waits for its own object pipelines. You can abort via
+`signal`. Compilation errors propagate and a 30-second preparation timeout
+rejects with `SHADER_COMPILATION_FAILED` and `details.reason === "timeout"`.
+An idle viewer schedules one redraw when its pending pipelines become ready
+if the same runtime and scene are still active. A failed job for the current
+scene goes to the viewer's error handler.
+
+Call `enableObjectPicking()` before rendering. Each successful submission
+starts independent pick preparation. Save `runtime.submittedFrame`, await
+`runtime.preparePickPipelines().ready` and pass that token and physical
+top-left pixel coordinates to `runtime.pickPixel(frame, x, y)`. Every applied
+setter retires the token for new reads. An active read can finish across
+queued display changes such as lighting, time and overlay reveal. Requests
+to replace the scene, scatter owners or terrain geometry, enable picking,
+resize or set the camera reject it with `stale_frame` even while queued.
+A token identifies a projected pixel, so changing the camera changes the
+ray and depth interpretation even when the owner table stays the same.
+
+During capture, `preparePickPipelines()` returns `generation: -1`, `pending: 1`.
+This is a placeholder, never a generation to compare. Its `ready` waits for capture completion and preparation on the resulting
+state. Recheck the token after awaiting it. An optional warm-up promise passed
+on the first `enableObjectPicking(warmup)` delays native pick jobs until it
+settles or 30 seconds elapse, without blocking display. Disposal and device
+loss release both lanes immediately.
+
+A pending or failed pick rejects with
+`details.reason` of `pending` or `failed` and does not affect display readiness.
+Only a successful background read returns null.
+
+Picking assumes display batch order of opaque, then transmissive, then blend
+back to front. World-bundle scene geometry rejects with `world_geometry`.
+GPU validation and allocation failures reject with `pick_validation` and
+`pick_out_of_memory` respectively.
+
+Check `Forge3DError.details.reason` before retrying preparation or a readback.
+
+- For `"pending"`, await `ready`. For `"capture_in_flight"`, await the active
+  capture. In either case, reapply the intended state and revalidate the scene
+  and pipeline readiness before retrying.
+- For `"offline_accumulation"`, stop until the offline session ends.
+- Stop on `"failed"` (including a rejected `ready`) or `"missing_during_encoding"`
+  (a required pipeline was absent).
 
 ### Visibility And Occlusion
 
