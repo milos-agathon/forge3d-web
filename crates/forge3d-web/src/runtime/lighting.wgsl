@@ -66,13 +66,17 @@ struct MaterialUniform {
 @group(2) @binding(10) var forge3d_tex_clearcoat: texture_2d<f32>;
 @group(2) @binding(11) var forge3d_tex_clearcoat_roughness: texture_2d<f32>;
 @group(2) @binding(12) var forge3d_tex_clearcoat_normal: texture_2d<f32>;
+// #if !compact_scatter
 @group(2) @binding(13) var forge3d_tex_specular: texture_2d<f32>;
 @group(2) @binding(14) var forge3d_tex_specular_color: texture_2d<f32>;
+// #endif
 @group(2) @binding(15) var forge3d_clearcoat_sampler: sampler;
 @group(2) @binding(16) var forge3d_clearcoat_roughness_sampler: sampler;
 @group(2) @binding(17) var forge3d_clearcoat_normal_sampler: sampler;
+// #if !compact_scatter
 @group(2) @binding(18) var forge3d_specular_sampler: sampler;
 @group(2) @binding(19) var forge3d_specular_color_sampler: sampler;
+// #endif
 // #endif
 // #if transmission
 @group(0) @binding(2) var forge3d_opaque_scene: texture_2d<f32>;
@@ -323,10 +327,12 @@ fn forge3d_evaluate_textured_lighting(
     let coat_weight = textureSample(forge3d_tex_clearcoat, forge3d_clearcoat_sampler, coords.clearcoat_roughness.xy).r;
     let coat_roughness = textureSample(forge3d_tex_clearcoat_roughness, forge3d_clearcoat_roughness_sampler, coords.clearcoat_roughness.zw).g;
     let coat_tex_normal = textureSample(forge3d_tex_clearcoat_normal, forge3d_clearcoat_normal_sampler, coords.clearcoat_normal.xy).xyz;
+    // #if !compact_scatter
     let tex_specular = textureSample(forge3d_tex_specular, forge3d_specular_sampler, coords.specular.xy).a;
     let tex_specular_color = textureSample(forge3d_tex_specular_color, forge3d_specular_color_sampler, coords.specular.zw).rgb;
     if (material.flags & (1u << 19u)) != 0u { specular_factor *= tex_specular; }
     if (material.flags & (1u << 20u)) != 0u { specular_color *= tex_specular_color; }
+    // #endif
     let diffuse_roughness = material.diffuse_bump.x * gltf_sample_map(material.flags, 6u, coords.relief.xy).r;
     let bump_gradient = material.diffuse_bump.y * gltf_bump_gradient(material.flags, coords.relief.zw);
     let map_sheen_color = gltf_sample_map(material.flags,0u,coords.sheen.xy);

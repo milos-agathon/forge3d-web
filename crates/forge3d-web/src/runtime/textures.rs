@@ -540,6 +540,7 @@ impl TextureResources {
                 format!("material textures require {total} bytes beyond the memory budget"),
             ));
         }
+        let sampled = context.device.limits().max_sampled_textures_per_shader_stage;
         let features = context.device.features();
         let max_dimension = max_texture_dimension_2d.min(MAX_TEXTURE_DIMENSION);
         for (index, set) in &sets {
@@ -547,6 +548,7 @@ impl TextureResources {
                 let Some(image) = image else {
                     continue;
                 };
+                validate_scatter_map(*index, semantic_index, sampled)?;
                 let (field_name, _) = SEMANTIC_FIELDS[semantic_index];
                 if let Some(feature) = required_feature(image.format) {
                     if !features.contains(feature) {
@@ -575,25 +577,11 @@ impl TextureResources {
                     label: Some("forge3d-web-textures-bind-group-layout"),
                     entries: &texture_layout_entries(),
                 });
-        let mut scatter_entries = texture_layout_entries().to_vec();
-        for binding in (6..10).chain(15..20) {
-            scatter_entries.push(wgpu::BindGroupLayoutEntry { binding, ..scatter_entries[5] });
-        }
-        for binding in 10..15 {
-            scatter_entries.push(wgpu::BindGroupLayoutEntry { binding, ..scatter_entries[0] });
-        }
-        scatter_entries.push(wgpu::BindGroupLayoutEntry {
-            binding: 22, visibility: wgpu::ShaderStages::FRAGMENT,
-            ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true },
-                has_dynamic_offset: false, min_binding_size: None }, count: None,
-        });
         let scatter_bind_group_layout = context.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("forge3d-web-scatter-material-textures"), entries: &scatter_entries,
+            label: Some("forge3d-web-scatter-material-textures"), entries: &scatter_layout_entries(sampled, false),
         });
-        scatter_entries.push(wgpu::BindGroupLayoutEntry { binding: 20, ..scatter_entries[0] });
-        scatter_entries.push(wgpu::BindGroupLayoutEntry { binding: 21, ..scatter_entries[5] });
         let transmission_bind_group_layout = context.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("forge3d-web-transmission-material-textures"), entries: &scatter_entries,
+            label: Some("forge3d-web-transmission-material-textures"), entries: &scatter_layout_entries(sampled, true),
         });
         let mut material_views = BTreeMap::new();
         let mut material_samplers = BTreeMap::new();
@@ -756,7 +744,7 @@ impl TextureResources {
             let samplers = set.samplers.map(|override_sampler| {
                 override_sampler.map_or_else(|| sampler.clone(), |settings| material_sampler(&context.device, settings))
             });
-            let mut scatter_entries: Vec<_> = views.iter().zip(&samplers).take(10).enumerate().flat_map(|(i, (view, sampler))| {
+            let mut scatter_entries: Vec<_> = views.iter().zip(&samplers).take(scatter_map_count(sampled)).enumerate().flat_map(|(i, (view, sampler))| {
                 let fallback = match i { 5 | 6 | 8 | 9 => 0, 7 => 1, _ => i };
                 let binding = if i < 5 { i as u32 } else { i as u32 + 5 };
                 let sampling = if i < 5 { i as u32 + 5 } else { i as u32 + 10 };
@@ -846,6 +834,49 @@ fn material_sampler(device: &wgpu::Device, settings: ParsedSampler) -> wgpu::Sam
         anisotropy_clamp: settings.max_anisotropy,
         ..wgpu::SamplerDescriptor::default()
     })
+}
+
+// Group 0 + lighting + IBL/shadows reserve eight slots. Optical draws
+// trade one terrain slot for the transmission map. Keep both specular
+// channels together and reject authored maps before allocating resources.
+pub(super) const FULL_SCATTER_TEXTURES: u32 = 18;
+
+fn scatter_map_count(sampled: u32) -> usize {
+    if sampled < FULL_SCATTER_TEXTURES { 8 } else { 10 }
+}
+
+fn validate_scatter_map(material: u32, semantic: usize, sampled: u32) -> Result<(), WebError> {
+    if (scatter_map_count(sampled)..10).contains(&semantic) {
+        let field = SEMANTIC_FIELDS[semantic].0;
+        return Err(unsupported(format!(
+            "material {material} texture {field} requires maxSampledTexturesPerShaderStage >= {FULL_SCATTER_TEXTURES}, device has {sampled}"
+        )));
+    }
+    Ok(())
+}
+
+pub(super) fn scatter_layout_entries(
+    sampled: u32,
+    transmission: bool,
+) -> Vec<wgpu::BindGroupLayoutEntry> {
+    let mut entries = texture_layout_entries().to_vec();
+    let maps = scatter_map_count(sampled) as u32;
+    for binding in (6..10).chain(15..10 + maps) {
+        entries.push(wgpu::BindGroupLayoutEntry { binding, ..entries[5] });
+    }
+    for binding in 10..5 + maps {
+        entries.push(wgpu::BindGroupLayoutEntry { binding, ..entries[0] });
+    }
+    entries.push(wgpu::BindGroupLayoutEntry {
+        binding: 22, visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only: true },
+            has_dynamic_offset: false, min_binding_size: None }, count: None,
+    });
+    if transmission {
+        entries.push(wgpu::BindGroupLayoutEntry { binding: 20, ..entries[0] });
+        entries.push(wgpu::BindGroupLayoutEntry { binding: 21, ..entries[5] });
+    }
+    entries
 }
 
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]

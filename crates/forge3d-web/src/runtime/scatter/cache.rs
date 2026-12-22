@@ -462,6 +462,8 @@ fn factory(r: &Forge3DRuntime, k: Key) -> Box<dyn FnOnce() -> Job> {
     let s = r.scatter.as_ref().unwrap();
     let lighting = r.lighting.as_ref().unwrap().bind_group_layout.clone();
     let textures = r.textures.as_ref().unwrap();
+    // The device limit is fixed for the lifetime of this pipeline cache.
+    let sampled = device.limits().max_sampled_textures_per_shader_stage;
     let (camera, maps, last) = match k {
         Key::Shadow(..) => (
             s.layout.clone(),
@@ -496,7 +498,7 @@ fn factory(r: &Forge3DRuntime, k: Key) -> Box<dyn FnOnce() -> Job> {
             })
         };
         match k {
-            Key::Pick(f,n) => pick::object_job(&device,layouts,f,n),
+            Key::Pick(f,n) => pick::object_job(&device, layouts, f.with_scatter_limit(sampled), n),
             Key::Shadow(f, constant, slope, clamp) => pipeline::create_shadow(
                 &device,
                 layouts,
@@ -516,6 +518,7 @@ fn factory(r: &Forge3DRuntime, k: Key) -> Box<dyn FnOnce() -> Job> {
                 linear,
                 optical,
             } => {
+                let features = features.with_scatter_limit(sampled);
                 let f = if optical.is_some() {
                     features.with_transmission()
                 } else {

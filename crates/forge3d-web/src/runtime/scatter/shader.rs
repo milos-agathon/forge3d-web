@@ -219,6 +219,36 @@ mod tests {
         .is_err());
     }
     #[test]
+    fn scatter_material_bindings_match_device_profile() {
+        use std::collections::BTreeSet;
+        for limit in [16, 17, 18, 24] {
+            let f = ShaderFeatures::ALL.with_scatter_limit(limit);
+            for (source, optical) in [
+                (shader(f), false),
+                (shader(f.with_transmission()), true),
+                (pick_shader(f), false),
+            ] {
+                let module = naga::front::wgsl::parse_str(&source)
+                    .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));
+                naga::valid::Validator::new(
+                    naga::valid::ValidationFlags::all(),
+                    naga::valid::Capabilities::all(),
+                ).validate(&module).unwrap();
+                let bindings: BTreeSet<_> = module.global_variables.iter()
+                    .filter_map(|(_, v)| v.binding.as_ref())
+                    .filter(|b| b.group == 2)
+                    .map(|b| b.binding)
+                    .collect();
+                let layout: BTreeSet<_> = crate::runtime::textures::scatter_layout_entries(limit, optical)
+                    .into_iter().map(|e| e.binding).collect();
+                assert_eq!(bindings, layout);
+                assert_eq!(source.contains("textureSample(forge3d_tex_specular,"), limit >= 18);
+                assert_eq!(source.contains("textureSample(forge3d_tex_specular_color,"), limit >= 18);
+            }
+        }
+    }
+
+    #[test]
     fn scatter_display_and_capture_variants_validate() {
         for flags in [ShaderFeatures::from_bits(0), ShaderFeatures::ALL,
             ShaderFeatures::from_bits(0).with_transmission(), ShaderFeatures::ALL.with_transmission()] {

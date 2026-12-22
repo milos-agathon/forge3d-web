@@ -86,6 +86,7 @@ const PROBES: u64 = 1 << 46;
 const ALL_BITS: u64 = (1 << 50) - 1;
 const SCATTER_SURFACE: u64 = 1 << 50;
 const TRANSMISSION: u64 = 1 << 51;
+const COMPACT_SCATTER: u64 = 1 << 57;
 
 impl ShaderFeatures {
     pub(crate) fn capture_blend(self) -> bool {
@@ -272,6 +273,10 @@ impl ShaderFeatures {
         self.with(SCATTER_SURFACE, true)
     }
 
+    pub(crate) fn with_scatter_limit(self, sampled: u32) -> Self {
+        self.with(COMPACT_SCATTER, sampled < super::textures::FULL_SCATTER_TEXTURES)
+    }
+
     pub(crate) fn with_transmission(self) -> Self {
         self.with(TRANSMISSION, true)
     }
@@ -287,6 +292,7 @@ impl ShaderFeatures {
             "tex_occlusion" => TEX_OCCLUSION,
             "tex_emissive" => TEX_EMISSIVE,
             "scatter_surface" => SCATTER_SURFACE,
+            "compact_scatter" => COMPACT_SCATTER,
             "transmission" => TRANSMISSION,
             "light_debug_bounds" => LIGHT_DEBUG_BOUNDS,
             "ibl" => IBL,

@@ -15,6 +15,12 @@ pub(super) const VERTEX_BUFFERS: [wgpu::VertexBufferLayout<'static>; 2] = [
     },
 ];
 pub(super) fn camera_layout(device: &wgpu::Device, transmission: bool) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("scatter-camera-layout"),
+        entries: &camera_entries(transmission),
+    })
+}
+fn camera_entries(transmission: bool) -> Vec<wgpu::BindGroupLayoutEntry> {
     let mut entries = vec![
         uniform(0),
         uniform(1),
@@ -54,11 +60,9 @@ pub(super) fn camera_layout(device: &wgpu::Device, transmission: bool) -> wgpu::
         // Dropping both terrain inputs leaves a slot for the transmission map.
         entries.retain(|entry| entry.binding != 3);
     }
-    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("scatter-camera-layout"),
-        entries: &entries,
-    })
+    entries
 }
+
 fn uniform(binding: u32) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,
@@ -178,4 +182,39 @@ pub(super) fn create_shadow(
             cache: None,
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runtime::{ibl, lighting, shadows, textures};
+    use wgpu::ShaderStages as Stage;
+
+    #[test]
+    fn scatter_layouts_fit_negotiated_texture_limit() {
+        // Count actual layout entries, including unused fallback maps. World
+        // covers display, reflection and capture. Object picks use standard.
+        let mut counts = Vec::new();
+        for limit in [16, 17, 18, 24] {
+            for optical in [false, true] {
+                let entries: Vec<_> = camera_entries(optical)
+                    .into_iter()
+                    .chain(lighting::lighting_layout_entries_with_probes())
+                    .chain(textures::scatter_layout_entries(limit, optical))
+                    .chain(ibl::ibl_layout_entries())
+                    .chain(shadows::shadow_layout_entries())
+                    .collect();
+                let sampled = |stage| entries.iter().filter(|e| {
+                    e.visibility.intersects(stage) && matches!(e.ty, wgpu::BindingType::Texture { .. })
+                }).count();
+                counts.push((limit, optical, sampled(Stage::VERTEX), sampled(Stage::FRAGMENT)));
+            }
+        }
+        assert_eq!(counts, [
+            (16, false, 0, 16), (16, true, 0, 16),
+            (17, false, 0, 16), (17, true, 0, 16),
+            (18, false, 0, 18), (18, true, 0, 18),
+            (24, false, 0, 18), (24, true, 0, 18),
+        ]);
+    }
 }

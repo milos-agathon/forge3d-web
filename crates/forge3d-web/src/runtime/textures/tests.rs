@@ -216,3 +216,20 @@ fn envelope_matches_browser_defaults_and_relationships() {
         assert!(materials_and_textures_from_json(&snapshot_json(textures)).is_err());
     }
 }
+
+#[test]
+fn compact_scatter_rejects_only_the_two_unbound_specular_maps() {
+    for limit in [16, 17, 18, 24] {
+        for (semantic, (field, _)) in super::SEMANTIC_FIELDS.iter().enumerate() {
+            let result = super::validate_scatter_map(7, semantic, limit);
+            if limit < 18 && matches!(*field, "specular" | "specularColor") {
+                let error = result.unwrap_err();
+                assert_eq!(error.code(), super::Forge3DErrorCode::UnsupportedFeature);
+                assert!(error.message().contains(field));
+                assert!(error.message().contains("maxSampledTexturesPerShaderStage >= 18"));
+            } else {
+                result.unwrap();
+            }
+        }
+    }
+}

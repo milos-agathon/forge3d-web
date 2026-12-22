@@ -20,6 +20,14 @@ For `MapScene.saveBundle`, `MapScene.loadBundle`, local Mapbox styles and atomic
 
 For W09 population, wind, local SH/reflection lighting, reports and recovery,
 see [Terrain scatter and probes](terrain-scatter-probes.md).
+
+Scatter, mesh and building pipelines use 16 fragment textures on devices
+with a negotiated `maxSampledTexturesPerShaderStage` of 16 or 17. The five
+core material maps, three clearcoat maps and transmission remain available.
+Use scalar specular strength and constant specular color on these devices.
+Supplying a `specular` or `specularColor` texture fails material admission with
+`UNSUPPORTED_FEATURE`. Devices with 18 or more slots support both maps.
+
 `Forge3DWorkerRenderer.setCamera(camera): Promise<void>` copies the camera to
 the worker session. Await it before `render()` or `readRgba()`; the retained
 camera is replayed with the scene after worker recovery.
