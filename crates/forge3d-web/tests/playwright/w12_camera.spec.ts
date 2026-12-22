@@ -88,6 +88,7 @@ for (const masked of [false, true]) test(`ordinary and far depths preserve terra
             expect(row.picked, message).toBe(0);
             expect(row.terrainDelta, message).toBe(0);
         } else {
+            expect(row.source.map((v: { depthBias: number }) => v.depthBias), message).toEqual([0, 0]);
             expect(typeof row.available, message).toBe("boolean");
             if (masked) expect(row.available, message).toBe(false);
             expectVectorOit(row.report, row.mode, row.available, message);
