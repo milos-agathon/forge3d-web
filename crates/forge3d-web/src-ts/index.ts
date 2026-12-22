@@ -3024,6 +3024,7 @@ export class Forge3DRuntime {
       };
     }
     registerRuntimeInternals(this, {
+      pendingCapture: () => this.#operations.capturing ? this.#operations.waitForCapture() : undefined,
       createMapContext: () => {
         this.#assertNotDisposed(); this.#operations.assertDisplay();
         const context = this.#inner.createMapContext?.();

@@ -10,6 +10,7 @@ export function createMapRuntime(canvas: HTMLCanvasElement | OffscreenCanvas, op
 }
 
 interface RuntimeInternalAccess {
+  pendingCapture?(): Promise<void> | undefined;
   createMapContext?(): MapNativeContext | undefined;
   configureMap?(setup: () => void): Promise<void>;
   readMapFrame?(): Promise<MapFrameReadback | undefined>;
@@ -18,6 +19,9 @@ interface RuntimeInternalAccess {
 }
 
 const runtimeInternals = new WeakMap<object, RuntimeInternalAccess>();
+export function pendingRuntimeCapture(runtime: object): Promise<void> | undefined {
+  return runtimeInternals.get(runtime)?.pendingCapture?.();
+}
 export function getMapRuntimeContext(runtime: object): MapNativeContext | undefined { return runtimeInternals.get(runtime)?.createMapContext?.(); }
 export async function configureMapRuntime(runtime: object, setup: () => void): Promise<void> {
   const configure = runtimeInternals.get(runtime)?.configureMap;

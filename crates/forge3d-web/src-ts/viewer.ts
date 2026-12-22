@@ -28,6 +28,7 @@ import {
   validateTerrainAgainstBudget,
 } from "./resource-policy.js";
 import {
+  pendingRuntimeCapture,
   setRuntimeDeviceLostHandler,
   simulateRuntimeDeviceLossForTests,
 } from "./runtime-internals.js";
@@ -128,7 +129,6 @@ export class Forge3DViewer {
   #controls: ViewerControls | undefined;
   #scheduler: RenderScheduler | undefined;
   #waitingForRequest: number | undefined;
-  #pipelineRedraw: number | undefined;
   #resizeController: ResizeController | undefined;
   readonly #retained=new CommittedRenderState();
   readonly #frameListeners = new Set<
@@ -974,18 +974,15 @@ export class Forge3DViewer {
     const redraw = () => {
       if (!active()) return;
       scheduler.requestRender();
-      this.#pipelineRedraw = scheduler.renderRequests;
     };
-    if (this.#screenshotPromise) {
-      // Capture can occupy the scheduled retry. Never prepare while it owns
-      // the runtime. Screenshot errors still go to the screenshot caller.
-      if (this.#pipelineRedraw === request) {
-        this.#waitingForRequest = request;
-        void this.#screenshotPromise.then(redraw, redraw);
-      }
+    // A readback also makes render() return false. Preparing during its
+    // exclusive lease throws, which would fail the viewer and dispose the read.
+    const capture = this.#screenshotPromise ?? pendingRuntimeCapture(runtime);
+    if (capture) {
+      this.#waitingForRequest = request;
+      void capture.then(redraw, redraw);
       return;
     }
-    this.#pipelineRedraw = undefined;
     const job = runtime.prepareObjectPipelines?.();
     if (!job || (!job.pending && !job.failed)) return;
     this.#waitingForRequest = request;
@@ -1026,7 +1023,7 @@ export class Forge3DViewer {
         }
         this.#refreshLabelsSafely(current);
         const submitted = current.render();
-        if (submitted) this.#waitingForRequest = this.#pipelineRedraw = undefined;
+        if (submitted) this.#waitingForRequest = undefined;
         else this.#waitForObjectPipelines(current);
         return submitted;
       },

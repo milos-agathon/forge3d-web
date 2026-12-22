@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type CameraInput,
   Forge3DError,
+  Forge3DRuntime,
   type Forge3DRuntimeCapabilities,
   type Forge3DRuntimeOptions,
   type ResizeInput,
@@ -623,6 +624,33 @@ describe("Forge3DViewer", () => {
     expect(viewer.getDiagnostics().renderRequests).toBe(requests + 1);
     rafCallbacks.shift()!(2);
     expect(viewer.getDiagnostics()).toMatchObject({ submittedFrames: 1, skippedFrames: 2 });
+    expect(rafCallbacks).toHaveLength(0);
+    viewer.dispose();
+  });
+
+  it.each(["postfx", "vector"])("defers a viewer frame during %s readback without disposing the runtime", async kind => {
+    // Keep the real capture lease and pipeline preparation guard. Only the
+    // WASM boundary is fake, with a read spanning one animation frame.
+    const read = Promise.withResolvers<void>();
+    const inner = Object.assign(new FakeRuntime(), {
+      clearColor: () => [0, 0, 0, 1],
+      prepareObjectPipelines: vi.fn(),
+      readPostFxIntermediate: () => read.promise,
+      readVectorPickMap: () => read.promise,
+    });
+    const runtime = Reflect.construct(Forge3DRuntime, [inner]) as Forge3DRuntime;
+    setViewerRuntimeFactoryForTests({ create: async () => runtime });
+    const viewer = await Forge3DViewer.create({} as HTMLCanvasElement, { controls: false, resize: false });
+    viewer.render();
+    const result = kind === "postfx" ? viewer.readPostFxIntermediate("glow:composite") : viewer.readVectorPickMap();
+    rafCallbacks.shift()!(0);
+    read.resolve();
+    await expect(result).resolves.toBeUndefined();
+    expect(viewer.status).toBe("ready");
+    expect(inner.prepareObjectPipelines).not.toHaveBeenCalled();
+    expect(rafCallbacks).toHaveLength(1);
+    rafCallbacks.shift()!(1);
+    expect(viewer.getDiagnostics().submittedFrames).toBe(1);
     expect(rafCallbacks).toHaveLength(0);
     viewer.dispose();
   });
