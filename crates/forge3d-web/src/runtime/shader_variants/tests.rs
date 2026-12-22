@@ -384,3 +384,49 @@ fn environment_and_masked_reflection_variants_validate_independently() {
         }
     }
 }
+
+#[test]
+fn scatter_layers_follow_the_materials_that_reach_them() {
+    type Edit = fn(&mut forge3d_core::materials::Material);
+    let features = |edit: Edit| {
+        let mut state = materials::default_state();
+        edit(&mut state.slots[0].material);
+        ShaderFeatures::from_bits(0).with_scatter_layers(&state)
+    };
+    let source = |f: ShaderFeatures| {
+        specialize(
+            crate::runtime::scene::pipelines::WORLD_SHADER,
+            f.with_scatter_surface(),
+        )
+    };
+    let plain: [Edit; 4] = [
+        |_| {},
+        |m| m.flags = 0x1f,
+        |m| (m.metallic, m.roughness, m.clearcoat, m.sheen) = (1.0, 0.2, 1.0, 1.0),
+        |m| (m.raster.transmission_factor, m.raster.thickness, m.raster.ior) = (1.0, 1.0, 1.7),
+    ];
+    for edit in plain {
+        let shader = source(features(edit));
+        assert!(!shader.contains("gltf_layered_brdf"));
+        assert!(!shader.contains("gltf_map_words"));
+    }
+    let layered: [Edit; 8] = [
+        |m| m.anisotropy = 0.1,
+        |m| m.raster.clearcoat_roughness = Some(0.0),
+        |m| m.raster.sheen_color = [0.0, 0.0, 0.1],
+        |m| m.raster.iridescence = 0.1,
+        |m| m.raster.diffuse_roughness = 0.1,
+        |m| m.raster.three_physical_environment = true,
+        |m| m.flags = 1 << 19,
+        |m| m.flags = 1 << 29,
+    ];
+    for (i, edit) in layered.into_iter().enumerate() {
+        assert!(source(features(edit)).contains("gltf_layered_brdf"), "{i}");
+    }
+    // Terrain and scene shaders have none of the layers' inputs.
+    assert!(!specialize(
+        crate::runtime::scene::pipelines::WORLD_SHADER,
+        ShaderFeatures::ALL
+    )
+    .contains("gltf_layered_brdf"));
+}

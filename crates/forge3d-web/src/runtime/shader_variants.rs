@@ -87,6 +87,11 @@ const ALL_BITS: u64 = (1 << 50) - 1;
 const SCATTER_SURFACE: u64 = 1 << 50;
 const TRANSMISSION: u64 = 1 << 51;
 const COMPACT_SCATTER: u64 = 1 << 57;
+/// Optional glTF lobes and their texture maps in scatter surfaces.
+const SCATTER_LAYERS: u64 = 1 << 58;
+/// Specular maps (19-20), glTF storage maps (22-29), clearcoat (12-15) and
+/// the physical environment (30).
+const SCATTER_LAYER_FLAGS: u32 = (0xf << 12) | (3 << 19) | (0xff << 22) | (1 << 30);
 
 impl ShaderFeatures {
     pub(crate) fn capture_blend(self) -> bool {
@@ -103,7 +108,8 @@ impl ShaderFeatures {
     }
     /// Every region: the unspecialized template.
     #[cfg(test)]
-    pub(crate) const ALL: Self = Self(ALL_BITS | TM_ALL | TERRAIN_OVERLAY_MIPMAPS);
+    pub(crate) const ALL: Self =
+        Self(ALL_BITS | TM_ALL | TERRAIN_OVERLAY_MIPMAPS | SCATTER_LAYERS);
 
     pub(crate) fn aerial(self) -> bool {
         self.0 & TM_AERIAL != 0
@@ -277,11 +283,28 @@ impl ShaderFeatures {
         self.with(COMPACT_SCATTER, sampled < super::textures::FULL_SCATTER_TEXTURES)
     }
 
+    /// Keeps the layered glTF shading only while a material can reach it. It
+    /// is most of the scatter shader, and neutral layers leave shading unchanged.
+    pub(crate) fn with_scatter_layers(self, materials: &MaterialState) -> Self {
+        let layered = materials.pack_materials().iter().any(|m| {
+            m.flags & SCATTER_LAYER_FLAGS != 0
+                || m.lobes[1] > 0.0
+                || m.sheen_layer[..3].iter().any(|v| *v > 0.0)
+                || m.iridescence[0] > 0.0
+                || m.diffuse_bump[0] > 0.0
+        });
+        self.with(SCATTER_LAYERS, layered)
+    }
+
     pub(crate) fn with_transmission(self) -> Self {
         self.with(TRANSMISSION, true)
     }
 
     fn enabled(self, name: &str) -> bool {
+        // Only the scatter surface declares the layers' inputs and bindings.
+        if name == "scatter_layers" {
+            return self.0 & SCATTER_LAYERS != 0 && self.0 & SCATTER_SURFACE != 0;
+        }
         let bit = match name {
             "light_directional" => LIGHT_DIRECTIONAL,
             "light_point_spot" => LIGHT_POINT_SPOT,
@@ -483,6 +506,18 @@ pub(super) fn runtime_lighting_features(
             "Runtime lighting resources are not available",
         )),
     }
+}
+
+/// [`runtime_lighting_features`] for scatter pipelines, which alone shade the
+/// optional glTF layers.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(super) fn runtime_scatter_features(
+    runtime: &super::Forge3DRuntime,
+) -> Result<ShaderFeatures, WebError> {
+    let features = runtime_lighting_features(runtime)?;
+    Ok(runtime.lighting.as_ref().map_or(features, |lighting| {
+        features.with_scatter_layers(&lighting.material_state)
+    }))
 }
 
 /// Points the terrain and world pipelines at the variants for the current

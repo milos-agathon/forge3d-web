@@ -203,12 +203,16 @@ var output: CaptureSurfaceOutput;
         forge3d_material(input.ids.x).surface.x,
     );
     output.normal = vec4<f32>(
-        // #if scatter_surface
+        // #if scatter_layers
         gltf_bump_normal(forge3d_surface_normal(normal, tangent, input.ids.x, input.texture_uv0.xy),
             dpdx(input.position_v.xyz), -dpdy(input.position_v.xyz), front,
             gltf_bump_gradient(forge3d_material(input.ids.x).flags, input.relief_uv.zw) * forge3d_material(input.ids.x).diffuse_bump.y),
         // #else
+        // #if scatter_surface
+        forge3d_surface_normal(normal, tangent, input.ids.x, input.texture_uv0.xy),
+        // #else
         forge3d_surface_normal(normal, tangent, input.ids.x, world_uv(input)),
+        // #endif
         // #endif
         forge3d_material(input.ids.x).surface.y,
     );

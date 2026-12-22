@@ -343,7 +343,7 @@ fn plan(r: &Forge3DRuntime) -> Result<Vec<Key>, WebError> {
         return Ok(keys);
     };
     let fmt = fmt.ok_or_else(|| invalid("missing surface"))?;
-    let f = crate::runtime::shader_variants::runtime_lighting_features(r)?;
+    let f = crate::runtime::shader_variants::runtime_scatter_features(r)?;
     let capture = if f.capture_blend() {
         Format::Rgba16Float
     } else {

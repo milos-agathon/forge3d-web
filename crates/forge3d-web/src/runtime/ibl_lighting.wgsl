@@ -93,7 +93,7 @@ fn forge3d_layered_ibl(n: vec3f, v: vec3f, base_color: vec3f, metallic: f32, rou
     let diffuse = irradiance * diffuse_albedo * kD * (1.0 - transmission);
     let specular = prefiltered * (schlick * brdf.x + brdf.y * grazing);
     var sum = diffuse + specular;
-    // #if scatter_surface
+    // #if scatter_layers
     if physical_environment {
         let dfg = gltf_dfg(rough, ndotv);
         let fr = mix(f0, film, film_weight);

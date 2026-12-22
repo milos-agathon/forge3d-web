@@ -1,4 +1,4 @@
-// #if scatter_surface
+// #if scatter_layers
 fn gltf_dfg_texel(index: u32) -> vec2f {
     return unpack2x16float(forge3d_ibl.physical_dfg[index / 4u][index % 4u]);
 }

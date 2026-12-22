@@ -223,7 +223,7 @@ fn forge3d_texture_coordinates(uv: vec2f) -> Forge3dTextureCoordinates {
     return Forge3dTextureCoordinates(pair, pair, pair, pair, pair, pair, pair, pair, pair);
 }
 
-// #if scatter_surface
+// #if scatter_layers
 fn forge3d_apply_clearcoat(base: vec3f, coat: vec2f, normal: vec3f, view: vec3f, light: vec3f) -> vec3f {
     if coat.x <= 0.0 { return base; }
     let half_dir = forge3d_safe_direction(view + light);
@@ -321,7 +321,7 @@ fn forge3d_evaluate_textured_lighting(
         coords.occlusion_emissive.zw,
     );
     // #endif
-    // #if scatter_surface
+    // #if scatter_layers
     // Implicit gradients and explicit derivatives need uniform control flow,
     // including on either side of the unlit material's early return.
     let coat_weight = textureSample(forge3d_tex_clearcoat, forge3d_clearcoat_sampler, coords.clearcoat_roughness.xy).r;
@@ -372,7 +372,7 @@ fn forge3d_evaluate_textured_lighting(
     }
     // #endif
     let v = forge3d_safe_direction(view_direction);
-    // #if scatter_surface
+    // #if scatter_layers
     n = gltf_bump_normal(n, pos_dx, -pos_dy, front, bump_gradient);
     let layered_coat = (material.flags & 32768u) != 0u;
     var sheen = material.sheen_layer;
@@ -447,11 +447,11 @@ fn forge3d_evaluate_textured_lighting(
                     reflectance,
                     transmission,
                 );
-                // #if scatter_surface
+                // #if scatter_layers
                 base_brdf = gltf_layered_brdf(base_brdf,layers,base_color,surface.x,surface.y,n,v,to_light,f0,grazing,transmission);
                 // #endif
                 contribution = base_brdf * color_intensity * lambert;
-                // #if scatter_surface
+                // #if scatter_layers
                 if coat.x > 0.0 {
                     contribution = forge3d_apply_clearcoat(base_brdf * lambert, coat, coat_normal, v, to_light) * color_intensity;
                 }
@@ -505,11 +505,11 @@ fn forge3d_evaluate_textured_lighting(
                     reflectance,
                     transmission,
                 );
-                // #if scatter_surface
+                // #if scatter_layers
                 base_brdf = gltf_layered_brdf(base_brdf,layers,base_color,surface.x,surface.y,n,v,to_light,f0,grazing,transmission);
                 // #endif
                 contribution = base_brdf * color_intensity * lambert * falloff;
-                // #if scatter_surface
+                // #if scatter_layers
                 if coat.x > 0.0 {
                     contribution = forge3d_apply_clearcoat(base_brdf * lambert, coat, coat_normal, v, to_light) * color_intensity * falloff;
                 }
@@ -608,7 +608,7 @@ fn forge3d_evaluate_textured_lighting(
                     reflectance,
                     transmission,
                 );
-                // #if scatter_surface
+                // #if scatter_layers
                 area_brdf = gltf_layered_brdf(area_brdf,layers,base_color,surface.x,surface.y,n,v,
                     forge3d_safe_direction(-to_fragment),f0,grazing,transmission);
                 // #endif
@@ -637,7 +637,7 @@ fn forge3d_evaluate_textured_lighting(
         direct = direct + max(contribution, vec3<f32>(0.0));
     }
     // #if ibl
-    // #if scatter_surface
+    // #if scatter_layers
     var reflection_normal = n;
     if layers.anisotropy > 0.0 {
         let bent = forge3d_safe_direction(cross(cross(layers.bitangent, v), layers.bitangent));
@@ -651,7 +651,7 @@ fn forge3d_evaluate_textured_lighting(
     // #endif
     let material_ibl = forge3d_ibl.enabled != 0u && (forge3d_ibl.pad0.x == 0u || (material.flags & 131072u) != 0u);
     var ambient = select(base_color * (0.08 * (1.0 - transmission)), ibl_ambient, material_ibl);
-    // #if scatter_surface
+    // #if scatter_layers
     if coat.x > 0.0 && material_ibl {
         let nv = max(dot(coat_normal, v), 0.0);
         let fresnel = coat.x * (0.04 + 0.96 * pow(1.0 - nv, 5.0));
@@ -678,7 +678,11 @@ fn forge3d_evaluate_textured_lighting(
     let dielectric_f0 = min(specular_color * reflectance, vec3f(1.0));
     let fresnel = specular_factor * forge3d_schlick(abs(dot(n, v)), dielectric_f0);
     let through = transmission * (1.0 - surface.x) * (vec3f(1.0) - fresnel);
+    // #if scatter_layers
     let thickness = material.optical.z * map_thickness.g;
+    // #else
+    let thickness = material.optical.z;
+    // #endif
     var radiance = gltf_volume_radiance(world_position,fragment_position,v,n,ior,surface.y,thickness,
         material.volume_scale.xyz,material.attenuation);
     if material.optical.w > 0.0 && thickness > 0.0 {

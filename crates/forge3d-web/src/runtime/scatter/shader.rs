@@ -251,7 +251,10 @@ mod tests {
     #[test]
     fn scatter_display_and_capture_variants_validate() {
         for flags in [ShaderFeatures::from_bits(0), ShaderFeatures::ALL,
-            ShaderFeatures::from_bits(0).with_transmission(), ShaderFeatures::ALL.with_transmission()] {
+            ShaderFeatures::from_bits(0).with_transmission(), ShaderFeatures::ALL.with_transmission(),
+            // Everything except the optional glTF layers, whose helpers must not be referenced.
+            ShaderFeatures::from_bits(ShaderFeatures::ALL.bits() & !(1 << 58)),
+            ShaderFeatures::from_bits(ShaderFeatures::ALL.bits() & !(1 << 58)).with_transmission()] {
             let source = shader(flags);
             let module = naga::front::wgsl::parse_str(&source)
                 .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&source)));

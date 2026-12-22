@@ -1,5 +1,5 @@
 // Optical layers for authored glTF scatter materials.
-// #if scatter_surface
+// #if scatter_layers
 struct Forge3dLobes {
     sheen: vec4f,
     film: vec3f,

@@ -125,7 +125,7 @@ pub(crate) fn build(
         .ok_or_else(|| invalid("scatter requires a surface"))?
         .config
         .format;
-    let features = crate::runtime::shader_variants::runtime_lighting_features(runtime)?;
+    let features = crate::runtime::shader_variants::runtime_scatter_features(runtime)?;
     let uses_transparency = inputs
         .iter()
         .any(|batch| transparent_batch(batch, materials));

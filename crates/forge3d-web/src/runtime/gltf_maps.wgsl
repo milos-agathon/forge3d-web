@@ -1,4 +1,4 @@
-// #if scatter_surface
+// #if scatter_layers
 @group(2) @binding(22) var<storage, read> gltf_map_words: array<u32>;
 
 fn gltf_wrap_index(i: i32, size: i32, mode: u32) -> i32 {

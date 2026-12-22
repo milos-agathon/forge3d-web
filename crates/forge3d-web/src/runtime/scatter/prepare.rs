@@ -34,7 +34,7 @@ impl ScatterResources {
         context
             .queue
             .write_buffer(&self.camera, 0, bytemuck::bytes_of(uniform));
-        let features = crate::runtime::shader_variants::runtime_lighting_features(runtime)?
+        let features = crate::runtime::shader_variants::runtime_scatter_features(runtime)?
             .with_capture_blend(runtime.transmission_preview.is_some() || self.transparent());
         let format = runtime.surface_state.as_ref().unwrap().config.format;
         self.features = features;
